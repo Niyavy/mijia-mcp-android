@@ -1015,6 +1015,23 @@ index f1fbe99..b8e8a93 100644
  use axum::{
      body::Body,
      extract::DefaultBodyLimit,
+@@ -25,6 +25,16 @@ use tokio_util::sync::CancellationToken;
+ pub(crate) fn bearer_rejection(supplied:Option<&axum::http::HeaderValue>,expected:&[u8])->Option<Response> {
++    #[cfg(feature = "headless")]
++    {
++        // 免鉴权模式：由 MIJIA_NO_AUTH=1 开启，跳过 Bearer 校验。
++        if std::env::var("MIJIA_NO_AUTH")
++            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
++            .unwrap_or(false)
++        {
++            return None;
++        }
++    }
+     if supplied.is_some_and(|value|bool::from(value.as_bytes().ct_eq(expected))){None}
+     else{Some(Response::builder().status(StatusCode::UNAUTHORIZED)
+         .header("WWW-Authenticate","Bearer realm=\"mijia-desktop\"")
+         .body(Body::empty()).unwrap())}
+ }
 @@ -36,7 +36,7 @@ pub struct Manager {
      restart: tokio::sync::Mutex<()>,
  }

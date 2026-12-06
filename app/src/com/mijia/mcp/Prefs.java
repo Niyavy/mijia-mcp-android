@@ -37,7 +37,10 @@ public final class Prefs {
         return sp(c).getBoolean("allow_lan", true);
     }
 
-    /** Bearer 首次访问时生成并持久化，长度 24。 */
+    /**
+     * Bearer 首次访问时生成并持久化，长度 24。
+     * 即使开启免鉴权模式也保留内部密钥，便于随时切回鉴权模式。
+     */
     public static String bearer(Context c) {
         String v = sp(c).getString("bearer", null);
         if (v == null || v.trim().isEmpty()) {
@@ -47,12 +50,23 @@ public final class Prefs {
         return v;
     }
 
-    public static void save(Context c, int port, String host, String bearer, boolean allowLan) {
+    /** 免鉴权模式：MCP 端点不再校验 Authorization 头。 */
+    public static boolean noAuth(Context c) {
+        return sp(c).getBoolean("no_auth", false);
+    }
+
+    public static void setNoAuth(Context c, boolean v) {
+        sp(c).edit().putBoolean("no_auth", v).apply();
+    }
+
+    public static void save(Context c, int port, String host, String bearer, boolean allowLan,
+                            boolean noAuth) {
         sp(c).edit()
                 .putInt("port", port)
                 .putString("bind", host)
                 .putString("bearer", bearer)
                 .putBoolean("allow_lan", allowLan)
+                .putBoolean("no_auth", noAuth)
                 .apply();
     }
 

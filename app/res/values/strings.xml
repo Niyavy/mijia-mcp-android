@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">米家 MCP</string>
+    <string name="accessibility_label">米家 MCP 保活</string>
+    <string name="accessibility_desc">保持米家 MCP 后台服务存活：不读取屏幕内容，仅在服务掉线时自动拉起。</string>
 </resources>

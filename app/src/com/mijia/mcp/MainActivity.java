@@ -94,10 +94,12 @@ public class MainActivity extends android.app.Activity {
     private EditText edPort;
     private EditText edBind;
     private EditText edBearer;
+    private CheckBox cbNoAuth;
     private CheckBox cbLan;
     private CheckBox cbAuto;
 
     private Bitmap qrBitmap;
+    private TextView tvAccessibility;
     private String loginAttemptId;
     private long loginExpiresAt;
     private boolean pollInFlight;
@@ -387,6 +389,10 @@ public class MainActivity extends android.app.Activity {
         }, 0), rowParams());
         row.addView(button("复制 Bearer", C_SECONDARY, C_TEXT, new View.OnClickListener() {
             public void onClick(View v) {
+                if (Prefs.noAuth(MainActivity.this)) {
+                    toast("当前为免鉴权模式，客户端无需 Bearer");
+                    return;
+                }
                 copy("Bearer", Prefs.bearer(MainActivity.this));
             }
         }, 0), rowParams());
@@ -446,6 +452,19 @@ public class MainActivity extends android.app.Activity {
         edBind = edit(advancedBody, "监听地址（0.0.0.0 = 允许局域网）", Prefs.bindHost(this), false);
         edBearer = edit(advancedBody, "Bearer 密钥", Prefs.bearer(this), false);
 
+        cbNoAuth = new CheckBox(this);
+        cbNoAuth.setText("免鉴权模式（客户端无需 Bearer）");
+        cbNoAuth.setTextSize(13f);
+        cbNoAuth.setTextColor(C_TEXT);
+        cbNoAuth.setChecked(Prefs.noAuth(this));
+        advancedBody.addView(cbNoAuth);
+        edBearer.setEnabled(!cbNoAuth.isChecked());
+        cbNoAuth.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                edBearer.setEnabled(!cbNoAuth.isChecked());
+            }
+        });
+
         cbLan = new CheckBox(this);
         cbLan.setText("允许局域网访问");
         cbLan.setTextSize(13f);
@@ -498,6 +517,18 @@ public class MainActivity extends android.app.Activity {
             }
         }, 0), rowParams());
 
+        LinearLayout rowKeep = new LinearLayout(this);
+        rowKeep.setOrientation(LinearLayout.HORIZONTAL);
+        rowKeep.setPadding(0, dp(8), 0, 0);
+        advancedBody.addView(rowKeep);
+        rowKeep.addView(button("无障碍保活", C_SECONDARY, C_TEXT, new View.OnClickListener() {
+            public void onClick(View v) {
+                openAccessibility();
+            }
+        }, 0), rowParams());
+        tvAccessibility = text(advancedBody, "", 12f, C_SUB);
+        tvAccessibility.setPadding(0, dp(6), 0, 0);
+
         divider(advancedBody);
 
         text(advancedBody, "诊断", 12f, C_ACCENT_DARK).setPadding(0, dp(8), 0, dp(6));
@@ -529,6 +560,7 @@ public class MainActivity extends android.app.Activity {
                 final String body = raw;
                 ui.post(new Runnable() {
                     public void run() {
+                        refreshAccessibility();
                         if (body == null) {
                             renderOffline();
                         } else {
@@ -540,6 +572,15 @@ public class MainActivity extends android.app.Activity {
         }).start();
     }
 
+    private void refreshAccessibility() {
+        if (tvAccessibility == null) {
+            return;
+        }
+        setText(tvAccessibility, MijiaKeepAliveService.isEnabled(this)
+                ? "无障碍保活 · 已开启"
+                : "无障碍保活 · 未开启（点击上方按钮开启）");
+    }
+
     private void renderOffline() {
         setText(tvServiceState, "未运行");
         tvServiceState.setTextColor(C_SUB);
@@ -547,7 +588,7 @@ public class MainActivity extends android.app.Activity {
         setText(tvAccount, "账号 · —");
         setText(tvAssistant, "助手 · —");
         setText(tvMcpUrl, mcpUrl());
-        setText(tvBearer, Prefs.bearer(this));
+        setText(tvBearer, Prefs.noAuth(this) ? "免鉴权（无需 Bearer）" : Prefs.bearer(this));
     }
 
     private void applyStatus(String raw) {
@@ -595,7 +636,7 @@ public class MainActivity extends android.app.Activity {
             }
 
             setText(tvMcpUrl, mcpUrl());
-            setText(tvBearer, Prefs.bearer(this));
+            setText(tvBearer, Prefs.noAuth(this) ? "免鉴权（无需 Bearer）" : Prefs.bearer(this));
         } catch (Exception e) {
             setText(tvServiceState, "运行中");
             tvServiceState.setTextColor(C_OK);
@@ -888,6 +929,16 @@ public class MainActivity extends android.app.Activity {
     }
 
     private String clientConfigJson() {
+        if (Prefs.noAuth(this)) {
+            return "{\n"
+                    + "  \"mcpServers\": {\n"
+                    + "    \"mijia\": {\n"
+                    + "      \"type\": \"streamable-http\",\n"
+                    + "      \"url\": \"" + mcpUrl() + "\"\n"
+                    + "    }\n"
+                    + "  }\n"
+                    + "}";
+        }
         return "{\n"
                 + "  \"mcpServers\": {\n"
                 + "    \"mijia\": {\n"
@@ -902,7 +953,9 @@ public class MainActivity extends android.app.Activity {
 
     private String mcpSession() throws Exception {
         Map<String, String> h = new HashMap<String, String>();
-        h.put("Authorization", "Bearer " + Prefs.bearer(this));
+        if (!Prefs.noAuth(this)) {
+            h.put("Authorization", "Bearer " + Prefs.bearer(this));
+        }
         h.put("Accept", "application/json, text/event-stream");
         h.put("Content-Type", "application/json");
         String[] sid = new String[1];
@@ -918,7 +971,9 @@ public class MainActivity extends android.app.Activity {
 
     private JSONObject mcpToolsCall(String sessionId, String tool, String argumentsJson) throws Exception {
         Map<String, String> h = new HashMap<String, String>();
-        h.put("Authorization", "Bearer " + Prefs.bearer(this));
+        if (!Prefs.noAuth(this)) {
+            h.put("Authorization", "Bearer " + Prefs.bearer(this));
+        }
         h.put("Accept", "application/json, text/event-stream");
         h.put("Content-Type", "application/json");
         if (sessionId != null) {
@@ -938,7 +993,9 @@ public class MainActivity extends android.app.Activity {
                 final StringBuilder sb = new StringBuilder();
                 try {
                     Map<String, String> h = new HashMap<String, String>();
-                    h.put("Authorization", "Bearer " + Prefs.bearer(MainActivity.this));
+                    if (!Prefs.noAuth(MainActivity.this)) {
+                        h.put("Authorization", "Bearer " + Prefs.bearer(MainActivity.this));
+                    }
                     h.put("Accept", "application/json, text/event-stream");
                     h.put("Content-Type", "application/json");
                     String[] sid = new String[1];
@@ -1037,10 +1094,15 @@ public class MainActivity extends android.app.Activity {
         }
         String bearer = edBearer.getText().toString().trim();
         if (TextUtils.isEmpty(bearer)) {
-            toast("Bearer 不能为空");
-            return;
+            if (cbNoAuth.isChecked()) {
+                // 免鉴权模式仍保留内部密钥，便于随时切回鉴权模式。
+                bearer = Prefs.bearer(this);
+            } else {
+                toast("Bearer 不能为空");
+                return;
+            }
         }
-        Prefs.save(this, port, bind, bearer, cbLan.isChecked());
+        Prefs.save(this, port, bind, bearer, cbLan.isChecked(), cbNoAuth.isChecked());
         Prefs.setAutoStart(this, cbAuto.isChecked());
         toast("已保存，正在重启服务");
         MijiaService.start(this);
@@ -1079,6 +1141,16 @@ public class MainActivity extends android.app.Activity {
             }
         }
         toast("当前系统无自启动管理页，请在系统设置中允许自启动");
+    }
+
+    /** 打开系统无障碍设置，引导用户启用「米家 MCP 保活」服务。 */
+    private void openAccessibility() {
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            toast("请在列表中找到「米家 MCP 保活」并开启");
+        } catch (Exception e) {
+            toast("无法打开无障碍设置，请手动进入 系统设置 → 无障碍");
+        }
     }
 
     private void applyRootKeepAlive() {

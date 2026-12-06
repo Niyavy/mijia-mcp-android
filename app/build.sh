@@ -27,8 +27,8 @@ aapt2 link -o "$OUT/base.apk" \
     --java "$OUT/gen" \
     --min-sdk-version 26 \
     --target-sdk-version 26 \
-    --version-code 3 \
-    --version-name 1.0.3 \
+    --version-code 4 \
+    --version-name 1.0.4 \
     "$OUT/res.zip"
 
 echo "[4/6] 编译 Java 并 dex"
