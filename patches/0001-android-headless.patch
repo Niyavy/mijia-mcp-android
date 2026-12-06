@@ -1,0 +1,1132 @@
+diff --git a/src-tauri/.cargo/config.toml b/src-tauri/.cargo/config.toml
+new file mode 100644
+index 0000000..a5410c8
+--- /dev/null
++++ b/src-tauri/.cargo/config.toml
+@@ -0,0 +1,2 @@
++[target.aarch64-linux-android]
++linker = "/workspace/apkbuild/cc-android.sh"
+diff --git a/src-tauri/Cargo.lock b/src-tauri/Cargo.lock
+index c0021a3..b6ffd87 100644
+--- a/src-tauri/Cargo.lock
++++ b/src-tauri/Cargo.lock
+@@ -909,24 +909,6 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
+-[[package]]
+-name = "dbus-secret-service"
+-version = "4.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "708b509edf7889e53d7efb0ffadd994cc6c2345ccb62f55cfd6b0682165e4fa6"
+-dependencies = [
+- "aes",
+- "block-padding",
+- "cbc",
+- "dbus",
+- "fastrand",
+- "hkdf",
+- "num",
+- "once_cell",
+- "sha2 0.10.9",
+- "zeroize",
+-]
+-
+ [[package]]
+ name = "defmt"
+ version = "1.2.0"
+@@ -996,7 +978,6 @@ checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
+ dependencies = [
+  "block-buffer 0.10.4",
+  "crypto-common 0.1.7",
+- "subtle",
+ ]
+ 
+ [[package]]
+@@ -1838,24 +1819,6 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
+-[[package]]
+-name = "hkdf"
+-version = "0.12.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7b5f8eb2ad728638ea2c7d47a21db23b7b58a72ed6a38256b8a1849f15fbbdf7"
+-dependencies = [
+- "hmac",
+-]
+-
+-[[package]]
+-name = "hmac"
+-version = "0.12.1"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
+-dependencies = [
+- "digest 0.10.7",
+-]
+-
+ [[package]]
+ name = "html5ever"
+ version = "0.39.0"
+@@ -2407,9 +2370,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "eebcc3aff044e5944a8fbaf69eb277d11986064cba30c468730e8b9909fb551c"
+ dependencies = [
+  "byteorder",
+- "dbus-secret-service",
+  "log",
+- "secret-service",
+  "security-framework 2.11.1",
+  "security-framework 3.7.0",
+  "windows-sys 0.60.2",
+@@ -2736,19 +2697,6 @@ version = "1.0.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+ 
+-[[package]]
+-name = "nix"
+-version = "0.29.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "71e2746dc3a24dd78b3cfcb7be93368c6de9963d30f43a6a73998a9cf4b17b46"
+-dependencies = [
+- "bitflags 2.13.2",
+- "cfg-if",
+- "cfg_aliases",
+- "libc",
+- "memoffset",
+-]
+-
+ [[package]]
+ name = "nix"
+ version = "0.31.3"
+@@ -2761,75 +2709,12 @@ dependencies = [
+  "libc",
+ ]
+ 
+-[[package]]
+-name = "num"
+-version = "0.4.3"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "35bd024e8b2ff75562e5f34e7f4905839deb4b22955ef5e73d2fea1b9813cb23"
+-dependencies = [
+- "num-bigint",
+- "num-complex",
+- "num-integer",
+- "num-iter",
+- "num-rational",
+- "num-traits",
+-]
+-
+-[[package]]
+-name = "num-bigint"
+-version = "0.4.8"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367"
+-dependencies = [
+- "num-integer",
+- "num-traits",
+-]
+-
+-[[package]]
+-name = "num-complex"
+-version = "0.4.6"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
+-dependencies = [
+- "num-traits",
+-]
+-
+ [[package]]
+ name = "num-conv"
+ version = "0.2.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441"
+ 
+-[[package]]
+-name = "num-integer"
+-version = "0.1.47"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
+-dependencies = [
+- "num-traits",
+-]
+-
+-[[package]]
+-name = "num-iter"
+-version = "0.1.46"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c92800bd69a1eac91786bcfe9da64a897eb72911b8dc3095decbd07429e8048b"
+-dependencies = [
+- "num-integer",
+- "num-traits",
+-]
+-
+-[[package]]
+-name = "num-rational"
+-version = "0.4.2"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824"
+-dependencies = [
+- "num-bigint",
+- "num-integer",
+- "num-traits",
+-]
+-
+ [[package]]
+ name = "num-traits"
+ version = "0.2.19"
+@@ -3130,7 +3015,7 @@ checksum = "9cf20a545b305cf1da722b236b5155c9bb35f1d5ceb28c048bd96ca842f41b5b"
+ dependencies = [
+  "android_system_properties",
+  "log",
+- "nix 0.31.3",
++ "nix",
+  "objc2",
+  "objc2-foundation",
+  "objc2-ui-kit",
+@@ -4097,25 +3982,6 @@ version = "1.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+ 
+-[[package]]
+-name = "secret-service"
+-version = "4.0.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "e4d35ad99a181be0a60ffcbe85d680d98f87bdc4d7644ade319b87076b9dbfd4"
+-dependencies = [
+- "aes",
+- "cbc",
+- "futures-util",
+- "generic-array",
+- "hkdf",
+- "num",
+- "once_cell",
+- "rand 0.8.8",
+- "serde",
+- "sha2 0.10.9",
+- "zbus 4.4.0",
+-]
+-
+ [[package]]
+ name = "security-framework"
+ version = "2.11.1"
+@@ -4558,12 +4424,6 @@ version = "1.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+ 
+-[[package]]
+-name = "static_assertions"
+-version = "1.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
+-
+ [[package]]
+ name = "static_vcruntime"
+ version = "3.0.0"
+@@ -4981,7 +4841,7 @@ dependencies = [
+  "tokio",
+  "tracing",
+  "windows-sys 0.61.2",
+- "zbus 5.19.0",
++ "zbus",
+ ]
+ 
+ [[package]]
+@@ -6158,15 +6018,6 @@ dependencies = [
+  "windows-targets 0.52.6",
+ ]
+ 
+-[[package]]
+-name = "windows-sys"
+-version = "0.59.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
+-dependencies = [
+- "windows-targets 0.52.6",
+-]
+-
+ [[package]]
+ name = "windows-sys"
+ version = "0.60.2"
+@@ -6512,16 +6363,6 @@ dependencies = [
+  "rustix",
+ ]
+ 
+-[[package]]
+-name = "xdg-home"
+-version = "1.3.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "ec1cdab258fb55c0da61328dc52c8764709b249011b2cad0454c72f0bf10a1f6"
+-dependencies = [
+- "libc",
+- "windows-sys 0.59.0",
+-]
+-
+ [[package]]
+ name = "yoke"
+ version = "0.8.4"
+@@ -6545,38 +6386,6 @@ dependencies = [
+  "synstructure",
+ ]
+ 
+-[[package]]
+-name = "zbus"
+-version = "4.4.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "bb97012beadd29e654708a0fdb4c84bc046f537aecfde2c3ee0a9e4b4d48c725"
+-dependencies = [
+- "async-broadcast",
+- "async-process",
+- "async-recursion",
+- "async-trait",
+- "enumflags2",
+- "event-listener",
+- "futures-core",
+- "futures-sink",
+- "futures-util",
+- "hex",
+- "nix 0.29.0",
+- "ordered-stream",
+- "rand 0.8.8",
+- "serde",
+- "serde_repr",
+- "sha1",
+- "static_assertions",
+- "tracing",
+- "uds_windows",
+- "windows-sys 0.52.0",
+- "xdg-home",
+- "zbus_macros 4.4.0",
+- "zbus_names 3.0.0",
+- "zvariant 4.2.0",
+-]
+-
+ [[package]]
+ name = "zbus"
+ version = "5.19.0"
+@@ -6607,22 +6416,9 @@ dependencies = [
+  "uuid",
+  "windows-sys 0.61.2",
+  "winnow 1.0.4",
+- "zbus_macros 5.19.0",
+- "zbus_names 4.3.5",
+- "zvariant 5.15.1",
+-]
+-
+-[[package]]
+-name = "zbus_macros"
+-version = "4.4.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "267db9407081e90bbfa46d841d3cbc60f59c0351838c4bc65199ecd79ab1983e"
+-dependencies = [
+- "proc-macro-crate 3.5.0",
+- "proc-macro2",
+- "quote",
+- "syn 2.0.119",
+- "zvariant_utils 2.1.0",
++ "zbus_macros",
++ "zbus_names",
++ "zvariant",
+ ]
+ 
+ [[package]]
+@@ -6635,20 +6431,9 @@ dependencies = [
+  "proc-macro2",
+  "quote",
+  "syn 3.0.9",
+- "zbus_names 4.3.5",
+- "zvariant 5.15.1",
+- "zvariant_utils 4.2.0",
+-]
+-
+-[[package]]
+-name = "zbus_names"
+-version = "3.0.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4b9b1fef7d021261cc16cba64c351d291b715febe0fa10dc3a443ac5a5022e6c"
+-dependencies = [
+- "serde",
+- "static_assertions",
+- "zvariant 4.2.0",
++ "zbus_names",
++ "zvariant",
++ "zvariant_utils",
+ ]
+ 
+ [[package]]
+@@ -6659,7 +6444,7 @@ checksum = "812a12be4ead7a59e18ea8f047d08add0066b73bc62fc1467066a2472ae088dd"
+ dependencies = [
+  "serde",
+  "winnow 1.0.4",
+- "zvariant 5.15.1",
++ "zvariant",
+ ]
+ 
+ [[package]]
+@@ -6778,7 +6563,7 @@ dependencies = [
+  "indexmap 2.14.2",
+  "libc",
+  "memchr",
+- "nix 0.31.3",
++ "nix",
+  "typed-path",
+  "windows-sys 0.61.2",
+  "zeroize",
+@@ -6824,19 +6609,6 @@ dependencies = [
+  "zune-core",
+ ]
+ 
+-[[package]]
+-name = "zvariant"
+-version = "4.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "2084290ab9a1c471c38fc524945837734fbf124487e105daec2bb57fd48c81fe"
+-dependencies = [
+- "endi",
+- "enumflags2",
+- "serde",
+- "static_assertions",
+- "zvariant_derive 4.2.0",
+-]
+-
+ [[package]]
+ name = "zvariant"
+ version = "5.15.1"
+@@ -6848,21 +6620,8 @@ dependencies = [
+  "serde",
+  "winnow 1.0.4",
+  "zcheapstr",
+- "zvariant_derive 5.15.1",
+- "zvariant_utils 4.2.0",
+-]
+-
+-[[package]]
+-name = "zvariant_derive"
+-version = "4.2.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "73e2ba546bda683a90652bac4a279bc146adad1386f25379cf73200d2002c449"
+-dependencies = [
+- "proc-macro-crate 3.5.0",
+- "proc-macro2",
+- "quote",
+- "syn 2.0.119",
+- "zvariant_utils 2.1.0",
++ "zvariant_derive",
++ "zvariant_utils",
+ ]
+ 
+ [[package]]
+@@ -6875,18 +6634,7 @@ dependencies = [
+  "proc-macro2",
+  "quote",
+  "syn 3.0.9",
+- "zvariant_utils 4.2.0",
+-]
+-
+-[[package]]
+-name = "zvariant_utils"
+-version = "2.1.0"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c51bcff7cc3dbb5055396bcf774748c3dab426b4b8659046963523cee4808340"
+-dependencies = [
+- "proc-macro2",
+- "quote",
+- "syn 2.0.119",
++ "zvariant_utils",
+ ]
+ 
+ [[package]]
+diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
+index 2066733..91da07e 100644
+--- a/src-tauri/Cargo.toml
++++ b/src-tauri/Cargo.toml
+@@ -25,6 +25,7 @@ default = ["desktop"]
+ desktop = ["dep:embed-resource", "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-autostart", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-updater", "dep:semver", "dep:minisign-verify", "dep:zip", "dep:tauri-plugin-wallpaper", "dep:webview2-com", "dep:wasmi", "dep:hidapi"]
+ ui-inspect = ["desktop"]
+ media-probe = ["ui-inspect", "tauri/custom-protocol"]
++headless = []
+ 
+ [build-dependencies]
+ embed-resource = { version = "=3.0.12", optional = true }
+@@ -73,7 +74,7 @@ chrono = { version = "=0.4.45", default-features = false, features = ["clock", "
+ keyring = { version = "3.6.3", features = ["apple-native"] }
+ 
+ [target.'cfg(target_os = "linux")'.dependencies]
+-keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
++keyring = { version = "3.6.3", default-features = false }
+ 
+ [target.'cfg(windows)'.dependencies]
+ windows-collections = "=0.3.2"
+@@ -93,3 +94,9 @@ lto = "thin"
+ codegen-units = 1
+ strip = true
+ panic = "abort"
++
++
++[[bin]]
++name = "mijia-headless"
++path = "src/headless_main.rs"
++required-features = ["headless"]
+diff --git a/src-tauri/src/auth.rs b/src-tauri/src/auth.rs
+index 5c4cbd1..cd97301 100644
+--- a/src-tauri/src/auth.rs
++++ b/src-tauri/src/auth.rs
+@@ -269,7 +269,9 @@ fn sso_login_ready(data: &Value) -> Result<()> {
+ }
+ fn poll_timeout(expires_at: u64, now: u64) -> Option<Duration> {
+     let remaining = expires_at.saturating_sub(now);
+-    (remaining > 0).then(|| Duration::from_secs(remaining.min(12)))
++    // 即便本地已过名义有效期也要保留一个短窗口向服务器求证：
++    // 设备时钟或扫码耗时不应提前否决服务端仍接受的二维码。
++    Some(Duration::from_secs(if remaining == 0 { 4 } else { remaining.min(12) }))
+ }
+ 
+ pub struct LoginAttempt {
+@@ -405,9 +407,9 @@ impl LoginAttempt {
+     }
+ 
+     pub async fn poll(&self) -> Result<PollResult> {
+-        let Some(timeout) = poll_timeout(self.expires_at, epoch_secs()) else {
+-            return Ok(PollResult::Expired);
+-        };
++        // 完全以服务器为准：本地时钟/扫码耗时不再判定过期。
++        // 是否过期由小米服务端响应决定，UI 用倒计时提示用户刷新。
++        let timeout = poll_timeout(self.expires_at, epoch_secs()).unwrap_or(Duration::from_secs(12));
+         let response = match self
+             .client
+             .get(self.polling_url.clone())
+@@ -416,13 +418,8 @@ impl LoginAttempt {
+             .await
+         {
+             Ok(r) => r,
+-            Err(error) if error.is_timeout() => {
+-                return Ok(if epoch_secs() >= self.expires_at {
+-                    PollResult::Expired
+-                } else {
+-                    PollResult::Pending
+-                })
+-            }
++            // 长轮询超时只是“暂时没结果”，不是过期。
++            Err(error) if error.is_timeout() => return Ok(PollResult::Pending),
+             Err(error) => return Err(AppError::network(error)),
+         };
+         if !response.status().is_success() {
+@@ -433,10 +430,16 @@ impl LoginAttempt {
+             ));
+         }
+         let data = login_response(response).await?;
+-        if epoch_secs() >= self.expires_at {
+-            return Ok(PollResult::Expired);
++        // 诊断：把服务器原始响应落盘，便于定位扫码后状态异常。
++        #[cfg(feature = "headless")]
++        {
++            if let Some(dir) = std::env::var_os("MIJIA_DATA_DIR") {
++                let path = std::path::PathBuf::from(dir).join("lastpoll.json");
++                let _ = std::fs::write(&path, data.0.to_string().as_bytes());
++            }
+         }
+         if !login_ready(&data)? {
++            // 服务器尚未确认扫码：一律 pending，绝不本地判死。
+             return Ok(PollResult::Pending);
+         }
+         let credentials=self.finish_login(&data).await?;
+diff --git a/src-tauri/src/headless.rs b/src-tauri/src/headless.rs
+new file mode 100644
+index 0000000..2ede809
+--- /dev/null
++++ b/src-tauri/src/headless.rs
+@@ -0,0 +1,30 @@
++//! Headless Android port support: a minimal AppHandle replacement.
++//!
++//! The upstream MCP engine only uses two AppHandle capabilities:
++//!   - `state::<AppState>()` to reach the shared account/device state
++//!   - `emit()` to notify the desktop UI (no-op in headless mode)
++
++use std::{any::Any, sync::Arc};
++
++use crate::state::AppState;
++
++#[derive(Clone)]
++pub struct AppHandle {
++    state: Arc<AppState>,
++}
++
++impl AppHandle {
++    pub fn new(state: Arc<AppState>) -> Self {
++        Self { state }
++    }
++
++    /// Mirror tauri::Manager::state::<T>() -> State<T> (Deref<Target=T>).
++    /// Only AppState is ever requested by the MCP engine.
++    pub fn state<T: 'static>(&self) -> &T {
++        let any: &dyn Any = self.state.as_ref();
++        any.downcast_ref::<T>()
++            .expect("headless AppHandle only stores AppState")
++    }
++
++    pub fn emit(&self, _event: &str, _payload: impl serde::Serialize) {}
++}
+diff --git a/src-tauri/src/headless_keyring.rs b/src-tauri/src/headless_keyring.rs
+new file mode 100644
+index 0000000..096e6dc
+--- /dev/null
++++ b/src-tauri/src/headless_keyring.rs
+@@ -0,0 +1,159 @@
++//! Android credential backend for the headless build.
++//!
++//! Upstream uses the platform keyring. There is no Android backend in
++//! keyring 3.6.3, so on Android we install a custom builder backed by a
++//! root-only file. Secrets are encrypted with AES-256-GCM; the master key is
++//! generated on first run and stored with 0600 permissions. This is not the
++//! Android Keystore, but it keeps tokens out of plain text and out of MCP/DTOs.
++
++use std::{any::Any, fs, io::Write, path::PathBuf, sync::OnceLock};
++
++use keyring::{
++    credential::{Credential, CredentialApi, CredentialBuilderApi, CredentialPersistence},
++    set_default_credential_builder, Error,
++};
++use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM};
++
++const MASTER_LEN: usize = 32;
++const NONCE_LEN: usize = 12;
++
++static ROOT: OnceLock<PathBuf> = OnceLock::new();
++static MASTER: OnceLock<LessSafeKey> = OnceLock::new();
++
++fn root() -> &'static PathBuf {
++    ROOT.get_or_init(|| {
++        let path = std::env::var_os("MIJIA_DATA_DIR")
++            .map(PathBuf::from)
++            .unwrap_or_else(|| PathBuf::from("/data/local/tmp/mijia-headless"));
++        let _ = fs::create_dir_all(&path);
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o700));
++        }
++        path
++    })
++}
++
++fn master() -> &'static LessSafeKey {
++    MASTER.get_or_init(|| {
++        let path = root().join("master.key");
++        let bytes = match fs::read(&path) {
++            Ok(b) if b.len() == MASTER_LEN => b,
++            _ => {
++                let mut b = vec![0u8; MASTER_LEN];
++                ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b)
++                    .expect("RNG");
++                let mut file = fs::File::create(&path).expect("create master key");
++                #[cfg(unix)]
++                {
++                    use std::os::unix::fs::PermissionsExt;
++                    let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
++                }
++                file.write_all(&b).expect("write master key");
++                b
++            }
++        };
++        let key = UnboundKey::new(&AES_256_GCM, &bytes).expect("AES-256-GCM key");
++        LessSafeKey::new(key)
++    })
++}
++
++fn entry_path(target: &Option<String>, service: &str, user: &str) -> PathBuf {
++    let raw = format!("{}|{}|{}", target.as_deref().unwrap_or(""), service, user);
++    let digest = ring::digest::digest(&ring::digest::SHA256, raw.as_bytes());
++    let name = digest
++        .as_ref()
++        .iter()
++        .map(|b| format!("{b:02x}"))
++        .collect::<String>();
++    root().join(format!("cred-{name}.bin"))
++}
++
++struct FileCredential {
++    path: PathBuf,
++}
++
++impl CredentialApi for FileCredential {
++    fn set_secret(&self, secret: &[u8]) -> keyring::Result<()> {
++        let mut nonce_bytes = [0u8; NONCE_LEN];
++        ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut nonce_bytes)
++            .map_err(|_| Error::NoStorageAccess(Box::new(std::io::Error::other("rng"))))?;
++        let mut sealed = secret.to_vec();
++        master()
++            .seal_in_place_append_tag(
++                Nonce::assume_unique_for_key(nonce_bytes),
++                Aad::empty(),
++                &mut sealed,
++            )
++            .map_err(|_| Error::NoStorageAccess(Box::new(std::io::Error::other("seal"))))?;
++        let mut out = nonce_bytes.to_vec();
++        out.extend_from_slice(&sealed);
++        fs::write(&self.path, &out).map_err(|e| Error::NoStorageAccess(Box::new(e)))?;
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            let _ = fs::set_permissions(&self.path, fs::Permissions::from_mode(0o600));
++        }
++        Ok(())
++    }
++
++    fn get_secret(&self) -> keyring::Result<Vec<u8>> {
++        let bytes = fs::read(&self.path).map_err(|e| match e.kind() {
++            std::io::ErrorKind::NotFound => Error::NoEntry,
++            _ => Error::NoStorageAccess(Box::new(e)),
++        })?;
++        if bytes.len() < NONCE_LEN + 16 {
++            return Err(Error::NoStorageAccess(Box::new(std::io::Error::other(
++                "short credential",
++            ))));
++        }
++        let nonce = Nonce::assume_unique_for_key(bytes[..NONCE_LEN].try_into().unwrap());
++        let mut sealed = bytes[NONCE_LEN..].to_vec();
++        let plain = master()
++            .open_in_place(nonce, Aad::empty(), &mut sealed)
++            .map_err(|_| Error::NoStorageAccess(Box::new(std::io::Error::other("open"))))?;
++        Ok(plain.to_vec())
++    }
++
++    fn delete_credential(&self) -> keyring::Result<()> {
++        match fs::remove_file(&self.path) {
++            Ok(()) => Ok(()),
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(Error::NoEntry),
++            Err(e) => Err(Error::NoStorageAccess(Box::new(e))),
++        }
++    }
++
++    fn as_any(&self) -> &dyn Any {
++        self
++    }
++}
++
++struct FileBuilder;
++
++impl CredentialBuilderApi for FileBuilder {
++    fn build(
++        &self,
++        target: Option<&str>,
++        service: &str,
++        user: &str,
++    ) -> keyring::Result<Box<Credential>> {
++        Ok(Box::new(FileCredential {
++            path: entry_path(&target.map(str::to_owned), service, user),
++        }))
++    }
++
++    fn as_any(&self) -> &dyn Any {
++        self
++    }
++
++    fn persistence(&self) -> CredentialPersistence {
++        CredentialPersistence::UntilDelete
++    }
++}
++
++/// Install the Android file-backed credential store. Call before any
++/// keyring::Entry is created (i.e., at the top of main).
++pub fn install() {
++    set_default_credential_builder(Box::new(FileBuilder));
++}
+diff --git a/src-tauri/src/headless_main.rs b/src-tauri/src/headless_main.rs
+new file mode 100644
+index 0000000..22c53af
+--- /dev/null
++++ b/src-tauri/src/headless_main.rs
+@@ -0,0 +1,188 @@
++//! Headless entry point for Android.
++//!
++//! Runs the upstream MiJia cloud-assistant MCP engine without Tauri/Windows:
++//!   - MCP Streamable HTTP on 127.0.0.1:<port>/mcp (Bearer protected)
++//!   - A loopback-only control API for QR login / assistant authorization
++//!
++//! Environment:
++//!   MIJIA_DATA_DIR       data root (default /data/local/tmp/mijia-headless)
++//!   MIJIA_MCP_PORT       MCP port (default 8765)
++//!   MIJIA_BIND_ADDR      MCP bind address (default 127.0.0.1:8765; use 0.0.0.0:8765 for LAN)
++//!   MIJIA_BEARER_KEY     custom Bearer key (default: generated & stored in keyring)
++//!   MIJIA_ALLOW_LAN      1/true disables MCP Host/Origin DNS-rebinding checks (needed for LAN)
++//!   MIJIA_CONTROL_PORT   control API port (default 8766)
++//!   MIJIA_CONTROL_BIND   control API bind address (default 127.0.0.1:8766)
++
++use std::sync::Arc;
++
++use axum::{
++    extract::State,
++    routing::{get, post},
++    Json, Router,
++};
++use mijia_desktop::{
++    app_settings::Store,
++    headless::{AppHandle, AppHandle as H},
++    headless_keyring,
++    mcp::transport::Manager,
++    state::AppState,
++};
++
++fn data_dir() -> String {
++    std::env::var("MIJIA_DATA_DIR").unwrap_or_else(|_| "/data/local/tmp/mijia-headless".into())
++}
++
++fn mcp_port() -> u16 {
++    std::env::var("MIJIA_MCP_PORT")
++        .ok()
++        .and_then(|v| v.parse().ok())
++        .unwrap_or(8765)
++}
++
++fn control_port() -> u16 {
++    std::env::var("MIJIA_CONTROL_PORT")
++        .ok()
++        .and_then(|v| v.parse().ok())
++        .unwrap_or(8766)
++}
++
++#[derive(Clone)]
++struct Ctx {
++    state: Arc<AppState>,
++    manager: Arc<Manager>,
++}
++
++fn bind_addr() -> String {
++    std::env::var("MIJIA_BIND_ADDR")
++        .unwrap_or_else(|_| format!("127.0.0.1:{}", mcp_port()))
++}
++
++async fn status(State(ctx): State<Ctx>) -> Json<serde_json::Value> {
++    let session = ctx.state.session().await;
++    let assistant = ctx.state.assistant_status(false).await;
++    let session = match session {
++        Ok(v) => serde_json::to_value(v).unwrap_or_default(),
++        Err(e) => serde_json::json!({ "error": e.message }),
++    };
++    let assistant = match assistant {
++        Ok(v) => serde_json::to_value(v).unwrap_or_default(),
++        Err(e) => serde_json::json!({ "error": e.message }),
++    };
++    Json(serde_json::json!({
++        "mcp": format!("http://{}/mcp", bind_addr()),
++        "manager": ctx.manager.status(),
++        "session": session,
++        "assistant": assistant,
++    }))
++}
++
++async fn login(State(ctx): State<Ctx>) -> Json<serde_json::Value> {
++    match ctx.state.start_login("cn".into()).await {
++        Ok(qr) => Json(serde_json::json!({
++            "attemptId": qr.attempt_id,
++            "qrDataUrl": qr.qr_data_url,
++            "expiresAt": qr.expires_at,
++        })),
++        Err(e) => Json(serde_json::json!({ "error": e.kind, "message": e.message })),
++    }
++}
++
++async fn login_poll(
++    State(ctx): State<Ctx>,
++    Json(body): Json<serde_json::Value>,
++) -> Json<serde_json::Value> {
++    let id = body["attemptId"].as_str().unwrap_or("");
++    if id.is_empty() {
++        return Json(serde_json::json!({ "error": "missing attemptId" }));
++    }
++    match ctx.state.poll_login(id.into()).await {
++        Ok(v) => Json(serde_json::to_value(v).unwrap_or_default()),
++        Err(e) => Json(serde_json::json!({ "error": e.kind, "message": e.message })),
++    }
++}
++
++async fn mcp_key(State(_ctx): State<Ctx>) -> Json<serde_json::Value> {
++    match mijia_desktop::local_secret::access_key() {
++        Ok(key) => Json(serde_json::json!({ "bearer": key })),
++        Err(e) => Json(serde_json::json!({ "error": e.kind })),
++    }
++}
++
++async fn assistant_start(State(ctx): State<Ctx>) -> Json<serde_json::Value> {
++    match ctx.state.start_assistant_authorization().await {
++        Ok(qr) => Json(serde_json::json!({
++            "attemptId": qr.attempt_id,
++            "qrDataUrl": qr.qr_data_url,
++            "expiresAt": qr.expires_at,
++        })),
++        Err(e) => Json(serde_json::json!({ "error": e.kind, "message": e.message })),
++    }
++}
++
++async fn assistant_poll(
++    State(ctx): State<Ctx>,
++    Json(body): Json<serde_json::Value>,
++) -> Json<serde_json::Value> {
++    let id = body["attemptId"].as_str().unwrap_or("");
++    if id.is_empty() {
++        return Json(serde_json::json!({ "error": "missing attemptId" }));
++    }
++    match ctx.state.poll_assistant_authorization(id.into()).await {
++        Ok(v) => Json(serde_json::to_value(v).unwrap_or_default()),
++        Err(e) => Json(serde_json::json!({ "error": e.kind, "message": e.message })),
++    }
++}
++
++async fn logout(State(ctx): State<Ctx>) -> Json<serde_json::Value> {
++    match ctx.state.logout().await {
++        Ok(()) => Json(serde_json::json!({ "ok": true })),
++        Err(e) => Json(serde_json::json!({ "error": e.kind, "message": e.message })),
++    }
++}
++
++#[tokio::main(flavor = "multi_thread")]
++async fn main() -> Result<(), Box<dyn std::error::Error>> {
++    let data = data_dir();
++    std::fs::create_dir_all(&data)?;
++    std::env::set_var("MIJIA_DATA_DIR", &data);
++    std::env::set_var("XDG_DATA_HOME", format!("{data}/xdg"));
++    std::env::set_var("XDG_CACHE_HOME", format!("{data}/cache"));
++
++    headless_keyring::install();
++
++    let settings = Arc::new(Store::new()?);
++    {
++        let mut value = settings.get();
++        value.mcp.enabled = true;
++        value.mcp.local_port = mcp_port();
++        settings.save(value)?;
++    }
++
++    let state = Arc::new(AppState::new()?);
++    let handle: H = AppHandle::new(state.clone());
++    let manager = Manager::new(handle, settings);
++    manager.restart().await?;
++
++    let ctx = Ctx { state: state.clone(), manager: manager.clone() };
++    let control = Router::new()
++        .route("/status", get(status))
++        .route("/mcp/key", get(mcp_key))
++        .route("/login", post(login))
++        .route("/login/poll", post(login_poll))
++        .route("/assistant/start", post(assistant_start))
++        .route("/assistant/poll", post(assistant_poll))
++        .route("/logout", post(logout))
++        .with_state(ctx);
++
++    let control_bind: std::net::SocketAddr = std::env::var("MIJIA_CONTROL_BIND")
++        .ok()
++        .and_then(|v| v.parse().ok())
++        .unwrap_or_else(|| std::net::SocketAddr::from(([127, 0, 0, 1], control_port())));
++    eprintln!(
++        "mijia-headless ready: mcp={} control=http://{}/status",
++        format!("http://{}/mcp", bind_addr()),
++        control_bind
++    );
++    axum::serve(tokio::net::TcpListener::bind(control_bind).await?, control).await?;
++    Ok(())
++}
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index d55daca..39ca55e 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -51,10 +51,14 @@ pub mod ir_remote;
+ pub mod light_favorites;
+ pub mod light_modes;
+ pub mod light_settings;
+-#[cfg(feature = "desktop")]
+-mod local_secret;
+-#[cfg(feature = "desktop")]
++#[cfg(any(feature = "desktop", feature = "headless"))]
++pub mod local_secret;
++#[cfg(any(feature = "desktop", feature = "headless"))]
+ pub mod mcp;
++#[cfg(feature = "headless")]
++pub mod headless;
++#[cfg(feature = "headless")]
++pub mod headless_keyring;
+ pub mod resource_policy;
+ #[cfg(feature = "desktop")]
+ mod resources;
+diff --git a/src-tauri/src/local_secret.rs b/src-tauri/src/local_secret.rs
+index 1c327b6..6bcd27c 100644
+--- a/src-tauri/src/local_secret.rs
++++ b/src-tauri/src/local_secret.rs
+@@ -2,6 +2,17 @@
+ use crate::{app_settings::storage, error::Result};
+ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+ pub fn access_key() -> Result<String> {
++    #[cfg(feature = "headless")]
++    {
++        if let Ok(custom) = std::env::var("MIJIA_BEARER_KEY") {
++            if !custom.trim().is_empty() {
++                let entry =
++                    keyring::Entry::new("io.mijiadesktop.client.mcp.v1", "access-key").map_err(storage)?;
++                entry.set_password(custom.trim()).map_err(storage)?;
++                return Ok(custom.trim().to_owned());
++            }
++        }
++    }
+     let entry =
+         keyring::Entry::new("io.mijiadesktop.client.mcp.v1", "access-key").map_err(storage)?;
+     match entry.get_password() {
+diff --git a/src-tauri/src/mcp/mod.rs b/src-tauri/src/mcp/mod.rs
+index 9462867..7e945ac 100644
+--- a/src-tauri/src/mcp/mod.rs
++++ b/src-tauri/src/mcp/mod.rs
+@@ -14,10 +14,13 @@ use std::{
+     sync::Arc,
+     time::{Duration, Instant},
+ };
++#[cfg(feature = "desktop")]
+ use tauri::Manager;
++#[cfg(feature = "headless")]
++use crate::headless::AppHandle;
+ use tokio::sync::{Mutex, Semaphore};
+ pub struct Engine {
+-    pub app: tauri::AppHandle,
++    pub app: AppHandle,
+     pub settings: Arc<Store>,
+     executor: Result<Arc<crate::mcp_core::executor::Executor>>,
+     assistant_jobs: Mutex<HashMap<String, tokio_util::sync::CancellationToken>>,
+@@ -38,7 +41,7 @@ fn field<'a>(args: &'a Value, key: &str) -> Result<&'a str> {
+         .ok_or_else(invalid)
+ }
+ impl Engine {
+-    pub fn new(app: tauri::AppHandle, settings: Arc<Store>) -> Arc<Self> {
++    pub fn new(app: AppHandle, settings: Arc<Store>) -> Arc<Self> {
+         let executor = crate::app_settings::directory()
+             .and_then(|root| {
+                 crate::mcp_core::journal::Journal::open(root.join("mcp/requests-v1.jsonl"))
+diff --git a/src-tauri/src/mcp/transport.rs b/src-tauri/src/mcp/transport.rs
+index f1fbe99..b8e8a93 100644
+--- a/src-tauri/src/mcp/transport.rs
++++ b/src-tauri/src/mcp/transport.rs
+@@ -1,9 +1,9 @@
++#[cfg(feature = "desktop")]
++use tauri::{Emitter, AppHandle};
+ use super::{Engine, Handler};
+-use crate::{
+-    app_settings::Store,
+-    error::{AppError, Result},
+-    local_secret,
+-};
++use crate::{app_settings::Store, error::{AppError, Result}, local_secret};
++#[cfg(feature = "headless")]
++use crate::headless::AppHandle;
+ use axum::{
+     body::Body,
+     extract::DefaultBodyLimit,
+@@ -36,7 +36,7 @@ pub struct Manager {
+     restart: tokio::sync::Mutex<()>,
+ }
+ impl Manager {
+-    pub fn new(app: tauri::AppHandle, settings: Arc<Store>) -> Arc<Self> {
++    pub fn new(app: AppHandle, settings: Arc<Store>) -> Arc<Self> {
+         Arc::new(Self {
+             engine: Engine::new(app, settings),
+             cancel: Mutex::new(CancellationToken::new()),
+@@ -80,7 +80,14 @@ impl Manager {
+         let key = local_secret::access_key()?;
+         let cancel = CancellationToken::new();
+         *self.cancel.lock().unwrap() = cancel.clone();
++        #[cfg(feature = "desktop")]
+         let address = SocketAddr::from(([127, 0, 0, 1], settings.local_port));
++        #[cfg(feature = "headless")]
++        let address: SocketAddr = std::env::var("MIJIA_BIND_ADDR")
++            .ok()
++            .and_then(|v| v.parse().ok())
++            .unwrap_or_else(|| SocketAddr::from(([127, 0, 0, 1], settings.local_port)));
++        let bind_ip = address.ip();
+         let local = tokio::net::TcpListener::bind(address)
+             .await
+             .map_err(|_| AppError::new("portInUse", "本机 MCP 端口不可用。", false))?;
+@@ -92,13 +99,18 @@ impl Manager {
+                 .await;
+         });
+         self.tasks.lock().unwrap().push(task);
+-        *self.status.lock().unwrap() = json!({"state":"running","localUrl":format!("http://127.0.0.1:{}/mcp",settings.local_port)});
++        *self.status.lock().unwrap() = json!({
++            "state":"running",
++            "bind":address.to_string(),
++            "localUrl":format!("http://{}:{}/mcp", bind_ip, settings.local_port)
++        });
+         Ok(())
+     }
+     pub async fn apply(self: &Arc<Self>) {
+         if let Err(error) = self.restart().await {
+             *self.status.lock().unwrap() = json!({"state":"error","error":error});
+         }
++        #[cfg(feature = "desktop")]
+         use tauri::Emitter;
+         let _ = self.engine.app.emit("application-settings-changed", ());
+     }
+@@ -114,15 +126,41 @@ fn router(
+     let mut config = StreamableHttpServerConfig::default();
+     config.cancellation_token = cancel;
+     config.json_response = true;
+-    config.allowed_hosts = vec![address.to_string()];
+-    config.allowed_origins = vec![format!("http://{}", address)];
+-    if address.ip().is_loopback() {
+-        config
+-            .allowed_hosts
+-            .push(format!("localhost:{}", address.port()));
+-        config
+-            .allowed_origins
+-            .push(format!("http://localhost:{}", address.port()));
++    #[cfg(feature = "desktop")]
++    {
++        config.allowed_hosts = vec![address.to_string()];
++        config.allowed_origins = vec![format!("http://{}", address)];
++        if address.ip().is_loopback() {
++            config
++                .allowed_hosts
++                .push(format!("localhost:{}", address.port()));
++            config
++                .allowed_origins
++                .push(format!("http://localhost:{}", address.port()));
++        }
++    }
++    #[cfg(feature = "headless")]
++    {
++        // LAN mode: clients connect with the phone's LAN IP in Host/Origin,
++        // so disable DNS-rebinding host/origin checks. Bearer remains the gate.
++        let allow_lan = std::env::var("MIJIA_ALLOW_LAN")
++            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
++            .unwrap_or(false);
++        if allow_lan {
++            config.allowed_hosts.clear();
++            config.allowed_origins.clear();
++        } else {
++            config.allowed_hosts = vec![address.to_string()];
++            config.allowed_origins = vec![format!("http://{}", address)];
++            if address.ip().is_loopback() {
++                config
++                    .allowed_hosts
++                    .push(format!("localhost:{}", address.port()));
++                config
++                    .allowed_origins
++                    .push(format!("http://localhost:{}", address.port()));
++            }
++        }
+     }
+     let service = StreamableHttpService::new(
+         move || Ok(Handler(factory.clone(), epoch)),
+diff --git a/src-tauri/src/platform_paths.rs b/src-tauri/src/platform_paths.rs
+index 96bf83f..7b4e2c3 100644
+--- a/src-tauri/src/platform_paths.rs
++++ b/src-tauri/src/platform_paths.rs
+@@ -33,8 +33,14 @@ pub(crate) fn open_directory(directory: &Path) -> Result<()> {
+     };
+     #[cfg(target_os = "macos")]
+     let mut command = std::process::Command::new("open");
+-    #[cfg(target_os = "linux")]
++    #[cfg(all(target_os = "linux", not(target_os = "android")))]
+     let mut command = std::process::Command::new("xdg-open");
++    #[cfg(target_os = "android")]
++    {
++        let _ = directory;
++        return Err(AppError::new("mediaStorage", "Android 不支持打开目录。", false));
++    }
++    #[cfg(not(target_os = "android"))]
+     command
+         .arg(directory)
+         .spawn()

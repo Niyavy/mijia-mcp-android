@@ -1,0 +1,14 @@
+# 构建产物
+app/build/
+app/toolsclasses/
+app/lib/
+*.idsig
+*.apk.idsig
+mijia-apk-android.apk
+app/mijia-mcp-android.apk
+
+# 编辑器
+.idea/
+.vscode/
+*.iml
+.DS_Store

@@ -1,0 +1,66 @@
+package com.mijia.mcp;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import java.util.UUID;
+
+/** 运行配置（端口 / Bearer / 局域网 / 自启动）。 */
+public final class Prefs {
+    private static final String FILE = "mijia_cfg";
+
+    private Prefs() {
+    }
+
+    private static SharedPreferences sp(Context c) {
+        return c.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    public static int port(Context c) {
+        return sp(c).getInt("port", 8765);
+    }
+
+    public static int controlPort(Context c) {
+        return port(c) + 1;
+    }
+
+    public static String bindHost(Context c) {
+        String v = sp(c).getString("bind", "0.0.0.0");
+        return v == null || v.trim().isEmpty() ? "0.0.0.0" : v.trim();
+    }
+
+    public static String mcpBindHost(Context c) {
+        return allowLan(c) ? bindHost(c) : "127.0.0.1";
+    }
+
+    public static boolean allowLan(Context c) {
+        return sp(c).getBoolean("allow_lan", true);
+    }
+
+    /** Bearer 首次访问时生成并持久化，长度 24。 */
+    public static String bearer(Context c) {
+        String v = sp(c).getString("bearer", null);
+        if (v == null || v.trim().isEmpty()) {
+            v = UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+            sp(c).edit().putString("bearer", v).apply();
+        }
+        return v;
+    }
+
+    public static void save(Context c, int port, String host, String bearer, boolean allowLan) {
+        sp(c).edit()
+                .putInt("port", port)
+                .putString("bind", host)
+                .putString("bearer", bearer)
+                .putBoolean("allow_lan", allowLan)
+                .apply();
+    }
+
+    public static boolean autoStart(Context c) {
+        return sp(c).getBoolean("autostart", true);
+    }
+
+    public static void setAutoStart(Context c, boolean v) {
+        sp(c).edit().putBoolean("autostart", v).apply();
+    }
+}
