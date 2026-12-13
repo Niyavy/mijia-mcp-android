@@ -7,6 +7,7 @@ on:
     paths:
       - 'app/**'
       - 'patches/**'
+      - 'ci/**'
       - '.github/workflows/android.yml'
 
 permissions:
@@ -78,8 +79,6 @@ jobs:
             yes | sdkmanager --install "$pkg" > /tmp/sdk-install.log 2>&1 || echo "install non-zero: $pkg"
             tail -8 /tmp/sdk-install.log || true
           done
-          echo "== ndk packages available =="
-          sdkmanager --list 2>/dev/null | grep -o "ndk;[0-9.]*" | sort -u | head -20 || true
           echo "== ndk dir =="
           ls "$SDK/ndk" 2>/dev/null || true
           echo "NDK=$SDK/ndk/27.2.12479018" >> "$GITHUB_ENV"
@@ -91,18 +90,7 @@ jobs:
 
       - name: Cargo build mijia-headless
         working-directory: upstream/src-tauri
-        run: |
-          set -euo pipefail
-          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          printf '#!/bin/sh\nexec "%s/aarch64-linux-android26-clang" "$@"\n' "$BIN" > /tmp/cc.sh
-          printf '#!/bin/sh\nexec "%s/aarch64-linux-android26-clang++" "$@"\n' "$BIN" > /tmp/cxx.sh
-          chmod +x /tmp/cc.sh /tmp/cxx.sh
-          mkdir -p .cargo
-          printf '[target.aarch64-linux-android]\nlinker = "/tmp/cc.sh"\n' > .cargo/config.toml
-          CXX_aarch64_linux_android=/tmp/cxx.sh \
-          AR_aarch64_linux_android="$BIN/llvm-ar" \
-          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=/tmp/cc.sh \
-          cargo build --release --no-default-features --features headless --bin mijia-headless --target aarch64-linux-android
+        run: sh "$GITHUB_WORKSPACE/ci/build-native.sh"
 
       - name: Stage native library
         run: |
