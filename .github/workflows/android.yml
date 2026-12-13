@@ -57,60 +57,15 @@ jobs:
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=/tmp/cc.sh
           cargo build --release --no-default-features --features headless --target aarch64-linux-android
 
-      - name: Stage native library
+      - name: Stage native binary
         run: |
           set -euo pipefail
           mkdir -p app/lib/arm64-v8a
           cp upstream/src-tauri/target/aarch64-linux-android/release/mijia-headless app/lib/arm64-v8a/libmijiaexec.so
-          file app/lib/arm64-v8a/libmijiaexec.so
+          ls -lh app/lib/arm64-v8a/libmijiaexec.so
 
       - uses: actions/upload-artifact@v4
         with:
-          name: libmijiaexec
+          name: mijia-headless
           path: app/lib/arm64-v8a/libmijiaexec.so
           if-no-files-found: error
-
-  apk:
-    needs: headless
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: android-actions/setup-android@v3
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: libmijiaexec
-          path: app/lib/arm64-v8a
-
-      - name: Build APK with repo script
-        run: |
-          set -euo pipefail
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          AJAR="$ANDROID_HOME/platforms/android-34/android.jar"
-          test -f "$AJAR"
-          mkdir -p app/ci-tools
-          cp "$BT/lib/d8.jar" app/ci-tools/r8g.jar
-          keytool -genkeypair -v -keystore app/ci-tools/debug.jks -storepass android -keypass android -alias mijia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mijia CI" >/dev/null
-          export PATH="$BT:$PATH"
-          export ROOT="$GITHUB_WORKSPACE/app"
-          export TOOLS="$GITHUB_WORKSPACE/app/ci-tools"
-          export AJAR
-          cd app
-          sh build.sh
-
-      - name: Verify APK
-        run: |
-          set -euo pipefail
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-          "$BT/apksigner" verify --print-certs app/mijia-mcp-android.apk | head -n 6
-          unzip -l app/mijia-mcp-android.apk | grep -E 'lib/arm64-v8a/libmijiaexec.so|classes.dex'
-          ls -lh app/mijia-mcp-android.apk
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mijia-mcp-apk
-          path: app/mijia-mcp-android.apk
-          if-no-files-found: error
-          retention-days: 30
