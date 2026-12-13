@@ -77,4 +77,36 @@ public final class Prefs {
     public static void setAutoStart(Context c, boolean v) {
         sp(c).edit().putBoolean("autostart", v).apply();
     }
+
+    /** MCP 工具开关：保存被停用的工具名，空集合表示九个工具全部启用。 */
+    public static java.util.Set<String> disabledTools(Context c) {
+        java.util.Set<String> v = sp(c).getStringSet("disabled_tools", null);
+        return v == null ? new java.util.HashSet<String>() : new java.util.HashSet<String>(v);
+    }
+
+    public static boolean toolEnabled(Context c, String name) {
+        return !disabledTools(c).contains(name);
+    }
+
+    public static void setToolEnabled(Context c, String name, boolean enabled) {
+        java.util.Set<String> v = disabledTools(c);
+        if (enabled) {
+            v.remove(name);
+        } else {
+            v.add(name);
+        }
+        sp(c).edit().putStringSet("disabled_tools", v).apply();
+    }
+
+    /** 逗号分隔的停用工具列表，经 MIJIA_DISABLED_TOOLS 下发给原生进程。 */
+    public static String disabledToolsCsv(Context c) {
+        StringBuilder sb = new StringBuilder();
+        for (String name : disabledTools(c)) {
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(name);
+        }
+        return sb.toString();
+    }
 }

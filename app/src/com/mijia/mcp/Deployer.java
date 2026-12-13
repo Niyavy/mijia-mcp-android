@@ -256,6 +256,7 @@ public final class Deployer {
         env.put("MIJIA_CONTROL_BIND", "127.0.0.1:" + control);
         env.put("MIJIA_BEARER_KEY", Prefs.bearer(c));
         env.put("MIJIA_NO_AUTH", Prefs.noAuth(c) ? "1" : "0");
+        env.put("MIJIA_DISABLED_TOOLS", Prefs.disabledToolsCsv(c));
         env.put("RUST_BACKTRACE", "1");
         return env;
     }

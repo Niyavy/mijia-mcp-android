@@ -69,6 +69,28 @@ public class MainActivity extends android.app.Activity {
     private static final int C_SECONDARY = 0xFFF0F3F7;
     private static final int REQ_STORAGE = 43;
 
+    /** MCP 工具：{工具名, 展示名, 用途说明}，数组顺序即界面顺序。 */
+    private static final String[][] MCP_TOOLS = {
+            {"miot_ask_assistant", "miot_ask_assistant · 云端助手",
+                    "普通控制、读数、场景与自动化的主入口，设备匹配与执行交米家云端。"},
+            {"get_assistant_task", "get_assistant_task · 任务查询",
+                    "按 requestId 轮询未完成任务，或读取被截断的原任务分页。"},
+            {"cancel_assistant_task", "cancel_assistant_task · 取消任务",
+                    "停止本地等待并尽力取消复杂会话，不回滚已下发的设备动作。"},
+            {"miot_list_devices", "miot_list_devices · 设备清单",
+                    "只读：家庭与设备名称、型号、房间、在线概览，5 分钟缓存，可翻页。"},
+            {"list_rooms", "list_rooms · 房间目录",
+                    "只读：已选家庭的房间清单，可用 home_id 限定。"},
+            {"get_room_devices", "get_room_devices · 房间设备",
+                    "只读：指定房间内的设备目录字段，id 取自房间目录。"},
+            {"get_status", "get_status · 连接状态",
+                    "登录、助手授权、家庭选择与路由状态，排查时使用。"},
+            {"tools_search", "tools_search · 工具检索",
+                    "按关键词返回本机工具的真实参数 Schema。"},
+            {"skills_manage", "skills_manage · 技能说明",
+                    "只读设备协作技能与已选家庭上下文。"}
+    };
+
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private TextView tvServiceState;
@@ -97,6 +119,8 @@ public class MainActivity extends android.app.Activity {
     private CheckBox cbNoAuth;
     private CheckBox cbLan;
     private CheckBox cbAuto;
+    private TextView tvToolCount;
+    private final java.util.List<CheckBox> toolChecks = new java.util.ArrayList<CheckBox>();
 
     private Bitmap qrBitmap;
     private TextView tvAccessibility;
@@ -497,6 +521,10 @@ public class MainActivity extends android.app.Activity {
 
         divider(advancedBody);
 
+        buildToolSection(advancedBody);
+
+        divider(advancedBody);
+
         text(advancedBody, "保活", 12f, C_ACCENT_DARK).setPadding(0, dp(8), 0, dp(6));
         LinearLayout row2 = new LinearLayout(this);
         row2.setOrientation(LinearLayout.HORIZONTAL);
@@ -545,6 +573,102 @@ public class MainActivity extends android.app.Activity {
                 toast(Deployer.dataDir(MainActivity.this).getAbsolutePath());
             }
         }, 0), rowParams());
+    }
+
+    /** MCP 工具服务说明与逐项开关；改动写入 Prefs，重启服务后经 MIJIA_DISABLED_TOOLS 下发生效。 */
+    private void buildToolSection(LinearLayout parent) {
+        text(parent, "MCP 工具服务", 12f, C_ACCENT_DARK).setPadding(0, dp(8), 0, dp(4));
+        text(parent, "本机把米家云端能力拆成九个工具供大模型按需调用：设备清单、房间目录、连接状态、工具检索与技能说明只读；"
+                + "控制、场景与自动化经米家云端助手执行。关闭某个工具后，它不再出现在 tools/list 与 tools_search 结果中，"
+                + "直接调用返回 toolDisabled。改动重启服务后生效。", 12f, C_SUB).setPadding(0, 0, 0, dp(6));
+
+        tvToolCount = text(parent, "", 12f, C_ACCENT_DARK);
+        tvToolCount.setPadding(0, 0, 0, dp(4));
+
+        toolChecks.clear();
+        for (final String[] meta : MCP_TOOLS) {
+            CheckBox cb = new CheckBox(this);
+            cb.setText(meta[1]);
+            cb.setTextSize(13f);
+            cb.setTextColor(C_TEXT);
+            cb.setChecked(Prefs.toolEnabled(this, meta[0]));
+            cb.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    boolean on = ((CheckBox) v).isChecked();
+                    Prefs.setToolEnabled(MainActivity.this, meta[0], on);
+                    updateToolCount();
+                    toast((on ? "已启用 " : "已停用 ") + meta[0] + "，重启服务后生效");
+                }
+            });
+            parent.addView(cb);
+            toolChecks.add(cb);
+
+            TextView desc = text(parent, meta[2], 12f, C_SUB);
+            desc.setPadding(dp(32), 0, 0, dp(6));
+        }
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(2), 0, 0);
+        parent.addView(row);
+        row.addView(button("全部启用", C_SECONDARY, C_TEXT, new View.OnClickListener() {
+            public void onClick(View v) {
+                applyToolPreset(true);
+            }
+        }, 0), rowParams());
+        row.addView(button("仅只读工具", C_SECONDARY, C_TEXT, new View.OnClickListener() {
+            public void onClick(View v) {
+                applyToolPreset(false);
+            }
+        }, 0), rowParams());
+        row.addView(button("应用并重启", C_ACCENT, Color.WHITE, new View.OnClickListener() {
+            public void onClick(View v) {
+                MijiaService.start(MainActivity.this);
+                toast("正在按新工具开关重启服务");
+                ui.postDelayed(new Runnable() {
+                    public void run() {
+                        refreshStatus();
+                    }
+                }, 1800);
+            }
+        }, 0), rowParams());
+
+        updateToolCount();
+    }
+
+    /** 全部启用，或只保留清单/目录/状态/检索/技能这类只读工具。 */
+    private void applyToolPreset(boolean allEnabled) {
+        for (String[] meta : MCP_TOOLS) {
+            boolean readOnly = "miot_list_devices".equals(meta[0])
+                    || "list_rooms".equals(meta[0])
+                    || "get_room_devices".equals(meta[0])
+                    || "get_status".equals(meta[0])
+                    || "tools_search".equals(meta[0])
+                    || "skills_manage".equals(meta[0]);
+            Prefs.setToolEnabled(this, meta[0], allEnabled || readOnly);
+        }
+        syncToolChecks();
+        toast((allEnabled ? "已全部启用" : "已仅保留只读工具") + "，点\"应用并重启\"后生效");
+    }
+
+    private void syncToolChecks() {
+        for (int i = 0; i < toolChecks.size() && i < MCP_TOOLS.length; i++) {
+            toolChecks.get(i).setChecked(Prefs.toolEnabled(this, MCP_TOOLS[i][0]));
+        }
+        updateToolCount();
+    }
+
+    private void updateToolCount() {
+        if (tvToolCount == null) {
+            return;
+        }
+        int on = 0;
+        for (String[] meta : MCP_TOOLS) {
+            if (Prefs.toolEnabled(this, meta[0])) {
+                on++;
+            }
+        }
+        tvToolCount.setText("已启用 " + on + " / " + MCP_TOOLS.length + " 个工具");
     }
 
     // ------------------------------------------------------------------ 状态
