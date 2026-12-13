@@ -1,0 +1,119 @@
+diff --git a/src-tauri/src/mcp_core/guide/tests.rs b/src-tauri/src/mcp_core/guide/tests.rs
+index cdf98f7..814a3f2 100644
+--- a/src-tauri/src/mcp_core/guide/tests.rs
++++ b/src-tauri/src/mcp_core/guide/tests.rs
+@@ -12,8 +12,18 @@ use super::*;
+  assert_eq!(guide["examples"]["miot_ask_assistant"]["query"],"关闭客厅灯");
+ }
+ #[test]fn resource_pages_and_schema_stay_bounded_and_versioned(){
+- assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
++ assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
+  assert!(resources().iter().any(|r|r.uri=="mijia://rooms/v1/selected-homes"));
+  assert!(serde_json::to_vec(&tools::definitions()).unwrap().len()<16384);
+  assert!(tools::definitions().iter().any(|t|t.name=="list_rooms"));
+  assert!(tools::definitions().iter().any(|t|t.name=="get_room_devices"));
++ let readable=response::compact(json!({"total":10,"cursor":"next","summary":{"partial":false},"items":[{"home_id":"1","homeName":"家","roomName":"客厅","name":"灯","model":"mock.light","online":true}]}));
++ let text=readable.content[0].as_text().unwrap().text.clone();
++ assert!(text.contains("设备清单（共 10 台（分页）；本页显示 1 台，在线 1 台，离线 0 台）"));
++ assert!(text.contains("还有下一页设备；可用返回的 cursor 继续读取。"));
++ assert!(text.contains("家庭：家"));
++ assert!(text.contains("✅ 在线  灯 · mock.light"));
+  assert_eq!(tools::search("select:get_room_devices")["tools"][0]["name"],"get_room_devices");
+  for resource in resources(){let result=resource_result(&resource.uri).unwrap();assert!(!result.contents.is_empty());}
+  for topic in topics(){let mut args=json!({"topic":topic});loop{let r=query(&args).unwrap();assert!(serde_json::to_vec(&r).unwrap().len()<=4096);let v=r.structured_content.unwrap();if let Some(c)=v["cursor"].as_str(){args["cursor"]=json!(c);}else{break}}}
+  assert!(!instructions().contains("get_usage_guide"));
+ }
+diff --git a/src-tauri/src/mcp_core/response.rs b/src-tauri/src/mcp_core/response.rs
+index 1ba864f..189b9d4 100644
+--- a/src-tauri/src/mcp_core/response.rs
++++ b/src-tauri/src/mcp_core/response.rs
+@@ -9,9 +9,58 @@ pub fn budget(name: &str) -> usize {
+         _ => 4096,
+     }
+ }
++fn directory_lines(value: &Value) -> Option<Vec<String>> {
++    let items = value.get("items")?.as_array()?;
++    if !items.iter().all(|row| {
++        row.get("home_id").is_some()
++            && row.get("name").and_then(Value::as_str).is_some()
++            && row.get("online").and_then(Value::as_bool).is_some()
++    }) {
++        return None;
++    }
++    let mut groups: std::collections::BTreeMap<String, std::collections::BTreeMap<String, Vec<(String, bool, String)>>> = std::collections::BTreeMap::new();
++    for row in items {
++        let home = row.get("homeName").and_then(Value::as_str).unwrap_or("未命名家庭");
++        let room = row.get("roomName").and_then(Value::as_str).unwrap_or("未分配房间");
++        let name = row.get("name").and_then(Value::as_str).unwrap_or("未命名设备");
++        let model = row.get("model").and_then(Value::as_str).unwrap_or("");
++        groups.entry(home.to_owned()).or_default().entry(room.to_owned()).or_default().push((name.to_owned(), row["online"].as_bool().unwrap_or(false), model.to_owned()));
++    }
++    let total = items.len();
++    let online = items.iter().filter(|row| row["online"] == true).count();
++    let selected_total=value.get("total").and_then(Value::as_u64).unwrap_or(total as u64);
++    let mut lines = vec![format!("设备清单（共 {selected_total} 台{}；本页显示 {} 台，在线 {online} 台，离线 {} 台）", if selected_total as usize>total {"（分页）"} else {""}, total, total - online)];
++    for (home, rooms) in groups {
++        lines.push(format!("\n家庭：{home}"));
++        for (room, devices) in rooms {
++            lines.push(format!("  房间：{room}（{} 台）", devices.len()));
++            for (name, online, model) in devices {
++                let state = if online { "✅ 在线" } else { "⭕ 离线" };
++                let suffix = if model.is_empty() { String::new() } else { format!(" · {model}") };
++                lines.push(format!("    {state}  {name}{suffix}"));
++            }
++        }
++    }
++    if value.get("cursor").is_some_and(|cursor| !cursor.is_null()) {
++        lines.push("\n还有下一页设备；可用返回的 cursor 继续读取。".to_owned());
++    }
++    if let Some(summary) = value.get("summary") {
++        if summary.get("partial") == Some(&Value::Bool(true)) {
++            lines.push("\n提示：部分家庭目录读取失败，请查看 structuredContent.summary.warnings。".to_owned());
++        }
++    }
++    Some(lines)
++}
++
+ pub fn compact(value: Value) -> CallToolResult {
+-    // Text-only clients receive the same projection, with no duplicated raw JSON.
++    // Text-only clients receive a readable projection while structuredContent keeps the full data.
+     fn render(value: &Value, path: &str, lines: &mut Vec<String>) {
++        if path.is_empty() {
++            if let Some(directory) = directory_lines(value) {
++                lines.extend(directory);
++                return;
++            }
++        }
+         match value {
+             Value::Object(map) => {
+                 for (key, value) in map {
+@@ -44,7 +93,7 @@ pub fn compact(value: Value) -> CallToolResult {
+     result
+ }
+ pub fn bytes(value: &Value) -> usize {
+-    serde_json::to_vec(&compact(value.clone())).unwrap().len()
++    serde_json::to_vec(value).unwrap().len()
+ }
+diff --git a/src-tauri/src/mcp_core/guide/tests.rs b/src-tauri/src/mcp_core/guide/tests.rs
+index cdf98f7..cdf98f7 100644
+--- a/src-tauri/src/mcp_core/guide/tests.rs
++++ b/src-tauri/src/mcp_core/guide/tests.rs
+@@ -12,8 +12,18 @@ use super::*;
+  assert_eq!(guide["examples"]["miot_ask_assistant"]["query"],"关闭客厅灯");
+ }
+ #[test]fn resource_pages_and_schema_stay_bounded_and_versioned(){
+  assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
+  assert!(resources().iter().any(|r|r.uri=="mijia://rooms/v1/selected-homes"));
+  assert!(serde_json::to_vec(&tools::definitions()).unwrap().len()<16384);
+  assert!(tools::definitions().iter().any(|t|t.name=="list_rooms"));
+  assert!(tools::definitions().iter().any(|t|t.name=="get_room_devices"));
++ let readable=response::compact(json!({"total":10,"cursor":"next","summary":{"partial":false},"items":[{"home_id":"1","homeName":"家","roomName":"客厅","name":"灯","model":"mock.light","online":true}]}));
++ let text=readable.content[0].as_text().unwrap().text.clone();
++ assert!(text.contains("设备清单（共 10 台（分页）；本页显示 1 台，在线 1 台，离线 0 台）"));
++ assert!(text.contains("还有下一页设备；可用返回的 cursor 继续读取。"));
++ assert!(text.contains("家庭：家"));
++ assert!(text.contains("✅ 在线  灯 · mock.light"));
+  assert_eq!(tools::search("select:get_room_devices")["tools"][0]["name"],"get_room_devices");
+  for resource in resources(){let result=resource_result(&resource.uri).unwrap();assert!(!result.contents.is_empty());}
+  for topic in topics(){let mut args=json!({"topic":topic});loop{let r=query(&args).unwrap();assert!(serde_json::to_vec(&r).unwrap().len()<=4096);let v=r.structured_content.unwrap();if let Some(c)=v["cursor"].as_str(){args["cursor"]=json!(c);}else{break}}}
+  assert!(!instructions().contains("get_usage_guide"));
