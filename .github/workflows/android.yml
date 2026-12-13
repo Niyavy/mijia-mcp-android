@@ -32,7 +32,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "4034ec900869f95c6f9fadfef95468c57418fb93"
           git apply "$GITHUB_WORKSPACE/patches/0001-android-headless.patch"
           git apply "$GITHUB_WORKSPACE/patches/0002-room-directory-tools.patch"
-          git apply --check "$GITHUB_WORKSPACE/patches/0003-readable-device-directory.patch"
           git apply "$GITHUB_WORKSPACE/patches/0003-readable-device-directory.patch"
 
       - name: Install Rust target
@@ -40,7 +39,7 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup target add aarch64-linux-android
 
-      - name: Install Android NDK
+      - name: Install Android SDK and NDK
         uses: android-actions/setup-android@v3
 
       - name: Install NDK r27c
@@ -53,53 +52,51 @@ jobs:
         working-directory: upstream/src-tauri
         run: |
           set -euo pipefail
-          CLANG="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
-          CXX="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++"
-          AR="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
-          export CC_aarch64_linux_android="$CLANG"
-          export CXX_aarch64_linux_android="$CXX"
-          export AR_aarch64_linux_android="$AR"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CLANG"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_AR="$AR"
+          NDKBIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cat > /tmp/cc-android.sh <<EOF
+          #!/bin/sh
+          exec "$NDKBIN/aarch64-linux-android26-clang" "\$@"
+          EOF
+          cat > /tmp/cxx-android.sh <<EOF
+          #!/bin/sh
+          exec "$NDKBIN/aarch64-linux-android26-clang++" "\$@"
+          EOF
+          chmod +x /tmp/cc-android.sh /tmp/cxx-android.sh
+          sed -i "s#linker = .*#linker = \"/tmp/cc-android.sh\"#" .cargo/config.toml
+          export CC_aarch64_linux_android=/tmp/cc-android.sh
+          export CXX_aarch64_linux_android=/tmp/cxx-android.sh
+          export AR_aarch64_linux_android="$NDKBIN/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=/tmp/cc-android.sh
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_AR="$NDKBIN/llvm-ar"
           cargo build --release --no-default-features --features headless --target aarch64-linux-android
-          file target/aarch64-linux-android/release/mijia-headless
-
-      - name: Stage native library
-        run: |
-          set -euo pipefail
-          mkdir -p app/lib/arm64-v8a
-          cp upstream/src-tauri/target/aarch64-linux-android/release/mijia-headless app/lib/arm64-v8a/libmijiaexec.so
-          ls -lh app/lib/arm64-v8a/libmijiaexec.so
 
       - name: Build APK
         run: |
           set -euo pipefail
-          export ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
-          export BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p app/lib/arm64-v8a
+          cp upstream/src-tauri/target/aarch64-linux-android/release/mijia-headless app/lib/arm64-v8a/libmijiaexec.so
+          ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -n 1)
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          test -n "$ANDROID_JAR"
+          test -n "$BUILD_TOOLS"
           export PATH="$BUILD_TOOLS:$PATH"
-          test -f "$ANDROID_JAR"
-          test -f "$BUILD_TOOLS/aapt2"
-          test -f "$BUILD_TOOLS/zipalign"
-          test -f "$BUILD_TOOLS/apksigner"
-          ls "$ANDROID_HOME/cmdline-tools" >/dev/null 2>&1 || true
-          # app/build.sh expects fixed paths; adapt them to the CI SDK layout.
           sed -i "s#^ROOT=.*#ROOT=$GITHUB_WORKSPACE/app#" app/build.sh
           sed -i "s#^TOOLS=.*#TOOLS=$GITHUB_WORKSPACE/app/ci-tools#" app/build.sh
           sed -i "s#^AJAR=.*#AJAR=$ANDROID_JAR#" app/build.sh
           mkdir -p app/ci-tools
-          cp "$BUILD_TOOLS/lib/d8.jar" app/ci-tools/r8g.jar 2>/dev/null || cp "$ANDROID_HOME/build-tools/35.0.0/lib/d8.jar" app/ci-tools/r8g.jar
+          cp "$BUILD_TOOLS/lib/d8.jar" app/ci-tools/r8g.jar
           keytool -genkeypair -v -keystore app/ci-tools/debug.jks -storepass android -keypass android -alias mijia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mijia CI" > /dev/null
           cd app
           sh build.sh
 
-      - name: Show APK
+      - name: Verify APK
         run: |
           set -euo pipefail
           APK=$(find app -name 'mijia-mcp-android.apk' -type f | head -n 1)
           test -n "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | head -n 5
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK" | head -n 5
           ls -lh "$APK"
-          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
