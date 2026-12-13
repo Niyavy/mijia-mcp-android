@@ -1,0 +1,34 @@
+name: Report CI failure
+
+on:
+  workflow_run:
+    workflows: ["Build Android APK"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Publish failed step logs as an issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RID: ${{ github.event.workflow_run.id }}
+          RN: ${{ github.event.workflow_run.run_number }}
+        run: |
+          set -uo pipefail
+          gh run view "$RID" --log-failed > /tmp/failed.log 2>&1 || true
+          wc -c /tmp/failed.log
+          if [ -s /tmp/failed.log ]; then
+            tail -c 60000 /tmp/failed.log > /tmp/body.log
+          else
+            printf 'log unavailable for run %s\n' "$RID" > /tmp/body.log
+          fi
+          gh issue create --title "CI failure #$RN" --body-file /tmp/body.log || true
