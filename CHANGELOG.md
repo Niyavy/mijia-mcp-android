@@ -1,11 +1,14 @@
 # 更新日志
 
-## 1.0.5（未发布）
+## 1.0.5（versionCode 5）
 
 - 新增**高级设置 → MCP 工具服务**：先说明九个工具的职责（清单、房间目录、连接状态、工具检索、技能说明只读；控制、场景、自动化经米家云端助手执行），再给出逐项开关，并可一键「全部启用」「仅只读工具」「应用并重启」。
-- 停用的工具不再出现在 `tools/list` 与 `tools_search` 结果中，直接调用返回 `toolDisabled`；`tools/list` 的 schema 与统计随开关变化。
-- 原生侧新增 `MIJIA_DISABLED_TOOLS`（逗号分隔）环境变量与 `mcp_core::tool_filter`（OnceLock 缓存、按需过滤、空集合零开销），由 App 在启动服务时下发，重启后生效。
-- 新增 `patches/0004-mcp-tool-toggles.patch`，CI 与本地构建链变为四个补丁；`docs/BUILD.md` 的补丁列表需同步为 0001–0004。
+- 停用的工具不再出现在 `tools/list` 与 `tools_search` 结果中，直接调用返回 `toolDisabled`；工具数量与 schema 随开关变化。
+- 原生侧新增 `MIJIA_DISABLED_TOOLS`（逗号分隔）环境变量与 `mcp_core::tool_filter`（`OnceLock` 缓存、空集合零开销），由 App 在启动服务时下发，重启后生效。
+- 新增 `patches/0004-mcp-tool-toggles.patch`，构建链变为四个补丁；README 的构建、配置项、故障排查与 1.0.5 版本信息同步更新。
+- 版本号提升至 1.0.5 / versionCode 5，Release 由 CI 直接发布（`v1.0.5`，产物 `mijia-mcp-1.0.5.apk`）。
+
+> 升级注意：1.0.5 由 CI 调试证书 `CN=Mijia CI` 签名，与 1.0.4 证书不同，无法覆盖安装，需卸载后重装并重新扫码登录。
 
 ## 1.0.4（versionCode 4）
 
