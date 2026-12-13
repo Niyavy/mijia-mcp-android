@@ -1,8 +1,6 @@
-diff --git a/src-tauri/src/mcp_core/response.rs b/src-tauri/src/mcp_core/response.rs
-index 1ba864f..2133758 100644
 --- a/src-tauri/src/mcp_core/response.rs
 +++ b/src-tauri/src/mcp_core/response.rs
-@@ -9,9 +9,58 @@ pub fn budget(name: &str) -> usize {
+@@ -9,9 +9,58 @@
          _ => 4096,
      }
  }
@@ -50,6 +48,7 @@ index 1ba864f..2133758 100644
 +}
 +
  pub fn compact(value: Value) -> CallToolResult {
+-    // Text-only clients receive the same projection, with no duplicated raw JSON.
 +    // Text-only clients receive a readable projection while structuredContent keeps the full data.
      fn render(value: &Value, path: &str, lines: &mut Vec<String>) {
 +        if path.is_empty() {
@@ -59,25 +58,11 @@ index 1ba864f..2133758 100644
 +            }
 +        }
          match value {
-@@ -44,6 +93,0 @@ pub fn compact(value: Value) -> CallToolResult {
- }
-pub fn bytes(value: &Value) -> usize {
--    serde_json::to_vec(&compact(value.clone())).unwrap().len()
-+    serde_json::to_vec(&compact(value.clone())).unwrap().len()
- }
-diff --git a/src-tauri/src/mcp_core/guide/tests.rs b/src-tauri/src/mcp_core/guide/tests.rs
-index cdf98f7..814a3f2 100644
---- a/src-tauri/src/mcp_core/guide/tests.rs b/src-tauri/src/mcp_core/guide/tests.rs
-index cdf98f7..814a3f2 100644
+             Value::Object(map) => {
+                 for (key, value) in map {
 --- a/src-tauri/src/mcp_core/guide/tests.rs
 +++ b/src-tauri/src/mcp_core/guide/tests.rs
-@@ -12,8 +12,18 @@ use super::*;
-  assert_eq!(guide["examples"]["miot_ask_assistant"]["query"],"关闭客厅灯");
- }
- #[test]fn resource_pages_and_schema_stay_bounded_and_versioned(){
-- assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
-+ assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
-  assert!(resources().iter().any(|r|r.uri=="mijia://rooms/v1/selected-homes"));
+@@ -17,6 +17,12 @@
   assert!(serde_json::to_vec(&tools::definitions()).unwrap().len()<16384);
   assert!(tools::definitions().iter().any(|t|t.name=="list_rooms"));
   assert!(tools::definitions().iter().any(|t|t.name=="get_room_devices"));
