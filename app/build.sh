@@ -1,14 +1,15 @@
 #!/bin/sh
 # 构建米家 MCP Android APK（aapt2 + javac + d8 + apksigner，无需 Gradle）
+# 所有路径可用环境变量覆盖，便于 GitHub Actions 复用。
 set -e
 
-ROOT=/workspace/mijia-apk
-TOOLS=/workspace/apkbuild/tools
-AJAR=/workspace/sdk/android-34/android.jar
-OUT=$ROOT/build
-KS=$TOOLS/debug.jks
-KSPASS=android
-ALIAS=mijia
+ROOT="${ROOT:-/workspace/mijia-apk}"
+TOOLS="${TOOLS:-/workspace/apkbuild/tools}"
+AJAR="${AJAR:-/workspace/sdk/android-34/android.jar}"
+OUT="$ROOT/build"
+KS="${KS:-$TOOLS/debug.jks}"
+KSPASS="${KSPASS:-android}"
+ALIAS="${ALIAS:-mijia}"
 
 rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/gen" "$OUT/stage"
