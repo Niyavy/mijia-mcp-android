@@ -1,0 +1,100 @@
+diff --git a/src-tauri/src/mcp/mod.rs b/src-tauri/src/mcp/mod.rs
+index 6710862..44c4dc8 100644
+--- a/src-tauri/src/mcp/mod.rs
++++ b/src-tauri/src/mcp/mod.rs
+@@ -208,6 +208,9 @@ impl Engine {
+         crate::mcp_core::response::bounded(json!({"source":"accountUntrusted","scopeMode":"householdDelegation","serverEnforcedScope":"unverified","cachedAt":updated,"home_id":home.home.id,"homeName":home.home.name,"room_id":room_id,"roomName":room.name,"summary":directory.summary,"total":items.len(),"items":items}),32*1024)
+     }
+     pub async fn call(self: &Arc<Self>, name: &str, args: Value) -> Result<CallToolResult> {
++        if crate::mcp_core::tool_filter::is_disabled(name) {
++            return Err(AppError::new("toolDisabled", "该工具已在本机设置中停用。", false));
++        }
+         crate::mcp_core::tools::validate_arguments(name, &args)?;
+         if !self.settings.get().mcp.enabled {
+             return Err(AppError::new("disabled", "MCP 服务已关闭。", false));
+@@ -237,7 +240,11 @@ impl Engine {
+                 )
+             }
+             "skills_manage" => self.skill_index(&args).await,
+-            "tools_search" => crate::mcp_core::response::bounded(crate::mcp_core::tools::search(field(&args,"query")?),32*1024),
++            "tools_search" => {
++                let mut found=crate::mcp_core::tools::search(field(&args,"query")?);
++                crate::mcp_core::tool_filter::retain_search(&mut found);
++                crate::mcp_core::response::bounded(found,32*1024)
++            }
+             "miot_list_devices" => self.list_devices(args).await,
+             "list_rooms" => self.list_rooms(args).await,
+             "get_room_devices" => self.get_room_devices(args).await,
+@@ -262,7 +269,7 @@ impl Engine {
+ #[derive(Clone)]
+ pub struct Handler(pub Arc<Engine>, pub u64);
+ fn tool_definitions() -> Vec<Tool> {
+-    crate::mcp_core::tools::definitions()
++    crate::mcp_core::tool_filter::filter_definitions(crate::mcp_core::tools::definitions())
+ }
+ impl ServerHandler for Handler {
+     fn get_info(&self) -> ServerConfig {
+diff --git a/src-tauri/src/mcp_core/mod.rs b/src-tauri/src/mcp_core/mod.rs
+index 76a496b..c1925d3 100644
+--- a/src-tauri/src/mcp_core/mod.rs
++++ b/src-tauri/src/mcp_core/mod.rs
+@@ -32,6 +32,7 @@ pub fn now_ms() -> u64 {
+ 
+ pub mod guide;
+ pub mod tools;
++pub mod tool_filter;
+ pub mod metrics;
+ #[cfg(test)]mod family_tests;
+ #[cfg(test)]mod protocol_tests;
+diff --git a/src-tauri/src/mcp_core/tool_filter.rs b/src-tauri/src/mcp_core/tool_filter.rs
+new file mode 100644
+index 0000000..3d8bfaf
+--- /dev/null
++++ b/src-tauri/src/mcp_core/tool_filter.rs
+@@ -0,0 +1,46 @@
++//! 本机工具开关：App 通过 MIJIA_DISABLED_TOOLS（逗号分隔）下发停用列表。
++//! 停用工具不出现在 tools/list 与 tools_search 结果中，直接调用返回 toolDisabled。
++
++use std::collections::HashSet;
++use std::sync::OnceLock;
++
++static DISABLED: OnceLock<HashSet<String>> = OnceLock::new();
++
++pub fn disabled() -> &'static HashSet<String> {
++    DISABLED.get_or_init(|| {
++        std::env::var("MIJIA_DISABLED_TOOLS")
++            .unwrap_or_default()
++            .split(|c: char| c == ',' || c == ';' || c.is_whitespace())
++            .filter(|s| !s.is_empty())
++            .map(|s| s.to_owned())
++            .collect()
++    })
++}
++
++pub fn is_disabled(name: &str) -> bool {
++    disabled().contains(name)
++}
++
++pub fn filter_definitions(tools: Vec<rmcp::model::Tool>) -> Vec<rmcp::model::Tool> {
++    if disabled().is_empty() {
++        return tools;
++    }
++    tools
++        .into_iter()
++        .filter(|tool| !is_disabled(tool.name.as_ref()))
++        .collect()
++}
++
++pub fn retain_search(value: &mut serde_json::Value) {
++    if disabled().is_empty() {
++        return;
++    }
++    if let Some(list) = value.get_mut("tools").and_then(|v| v.as_array_mut()) {
++        list.retain(|tool| {
++            tool.get("name")
++                .and_then(|v| v.as_str())
++                .map(|name| !is_disabled(name))
++                .unwrap_or(true)
++        });
++    }
++}
