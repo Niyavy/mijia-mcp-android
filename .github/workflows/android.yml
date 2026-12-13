@@ -118,8 +118,7 @@ jobs:
           ls -lh mijia-mcp-android.apk
           sha256sum mijia-mcp-android.apk
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: mijia-mcp-apk
           path: app/mijia-mcp-android.apk
@@ -131,9 +130,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION=$(sed -n 's/.*--version-name \([0-9.]*\).*/\1/p' app/build.sh | head -1)
-          CODE=$(sed -n 's/.*--version-code \([0-9]*\).*/\1/p' app/build.sh | head -1)
+          VERSION=$(sed -n 's/^VERSION_NAME=\(.*\)$/\1/p' app/build.sh | head -1)
+          CODE=$(sed -n 's/^VERSION_CODE=\(.*\)$/\1/p' app/build.sh | head -1)
           test -n "$VERSION"
+          test -n "$CODE"
+          echo "versionName=$VERSION versionCode=$CODE"
           TAG="v${VERSION}"
           ASSET="mijia-mcp-${VERSION}.apk"
           cp app/mijia-mcp-android.apk "$ASSET"
