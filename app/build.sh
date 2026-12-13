@@ -10,6 +10,9 @@ OUT="$ROOT/build"
 KS="${KS:-$TOOLS/debug.jks}"
 KSPASS="${KSPASS:-android}"
 ALIAS="${ALIAS:-mijia}"
+# 版本号（发版改这里；AndroidManifest.xml 里的 versionCode/versionName 需同步）
+VERSION_CODE=5
+VERSION_NAME=1.0.5
 
 rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/gen" "$OUT/stage"
@@ -28,8 +31,8 @@ aapt2 link -o "$OUT/base.apk" \
     --java "$OUT/gen" \
     --min-sdk-version 26 \
     --target-sdk-version 26 \
-    --version-code 5 \
-    --version-name 1.0.5 \
+    --version-code "$VERSION_CODE" \
+    --version-name "$VERSION_NAME" \
     "$OUT/res.zip"
 
 echo "[4/6] 编译 Java 并 dex"
