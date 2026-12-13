@@ -1,0 +1,110 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'app/**'
+      - 'patches/**'
+      - '.github/workflows/android.yml'
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout upstream mijia-desktop
+        run: |
+          set -euo pipefail
+          git clone --branch v0.1.4 --depth 1 https://github.com/ALittlePandaMan/mijia-desktop.git upstream
+          cd upstream
+          test "$(git rev-parse HEAD)" = "4034ec900869f95c6f9fadfef95468c57418fb93"
+          git apply "$GITHUB_WORKSPACE/patches/0001-android-headless.patch"
+          git apply "$GITHUB_WORKSPACE/patches/0002-room-directory-tools.patch"
+          git apply --check "$GITHUB_WORKSPACE/patches/0003-readable-device-directory.patch"
+          git apply "$GITHUB_WORKSPACE/patches/0003-readable-device-directory.patch"
+
+      - name: Install Rust target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK r27c
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --install "ndk;27.2.12479018" > /dev/null
+          echo "NDK=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Build headless binary
+        working-directory: upstream/src-tauri
+        run: |
+          set -euo pipefail
+          CLANG="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          CXX="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++"
+          AR="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
+          export CC_aarch64_linux_android="$CLANG"
+          export CXX_aarch64_linux_android="$CXX"
+          export AR_aarch64_linux_android="$AR"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CLANG"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_AR="$AR"
+          cargo build --release --no-default-features --features headless --target aarch64-linux-android
+          file target/aarch64-linux-android/release/mijia-headless
+
+      - name: Stage native library
+        run: |
+          set -euo pipefail
+          mkdir -p app/lib/arm64-v8a
+          cp upstream/src-tauri/target/aarch64-linux-android/release/mijia-headless app/lib/arm64-v8a/libmijiaexec.so
+          ls -lh app/lib/arm64-v8a/libmijiaexec.so
+
+      - name: Build APK
+        run: |
+          set -euo pipefail
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+          export BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          export PATH="$BUILD_TOOLS:$PATH"
+          test -f "$ANDROID_JAR"
+          test -f "$BUILD_TOOLS/aapt2"
+          test -f "$BUILD_TOOLS/zipalign"
+          test -f "$BUILD_TOOLS/apksigner"
+          ls "$ANDROID_HOME/cmdline-tools" >/dev/null 2>&1 || true
+          # app/build.sh expects fixed paths; adapt them to the CI SDK layout.
+          sed -i "s#^ROOT=.*#ROOT=$GITHUB_WORKSPACE/app#" app/build.sh
+          sed -i "s#^TOOLS=.*#TOOLS=$GITHUB_WORKSPACE/app/ci-tools#" app/build.sh
+          sed -i "s#^AJAR=.*#AJAR=$ANDROID_JAR#" app/build.sh
+          mkdir -p app/ci-tools
+          cp "$BUILD_TOOLS/lib/d8.jar" app/ci-tools/r8g.jar 2>/dev/null || cp "$ANDROID_HOME/build-tools/35.0.0/lib/d8.jar" app/ci-tools/r8g.jar
+          keytool -genkeypair -v -keystore app/ci-tools/debug.jks -storepass android -keypass android -alias mijia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mijia CI" > /dev/null
+          cd app
+          sh build.sh
+
+      - name: Show APK
+        run: |
+          set -euo pipefail
+          APK=$(find app -name 'mijia-mcp-android.apk' -type f | head -n 1)
+          test -n "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | head -n 5
+          ls -lh "$APK"
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: mijia-mcp-apk
+          path: app/mijia-mcp-android.apk
+          if-no-files-found: error
+          retention-days: 30
