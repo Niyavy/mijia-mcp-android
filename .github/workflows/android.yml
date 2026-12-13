@@ -17,6 +17,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -33,12 +34,13 @@ jobs:
         run: |
           set -euo pipefail
           cd upstream
-          for p in 0001-android-headless 0002-room-directory-tools 0003-readable-device-directory; do
+          for p in 0001-android-headless 0002-room-directory-tools 0003-readable-device-directory 0004-mcp-tool-toggles; do
             echo "== git apply $p.patch =="
             awk 1 "$GITHUB_WORKSPACE/patches/$p.patch" > "/tmp/$p.patch"
             git apply --verbose "/tmp/$p.patch"
           done
           test -f src-tauri/src/headless_main.rs
+          test -f src-tauri/src/mcp_core/tool_filter.rs
 
       - uses: actions/setup-java@v4
         with:
@@ -79,8 +81,6 @@ jobs:
             yes | sdkmanager --install "$pkg" > /tmp/sdk-install.log 2>&1 || echo "install non-zero: $pkg"
             tail -8 /tmp/sdk-install.log || true
           done
-          echo "== ndk dir =="
-          ls "$SDK/ndk" 2>/dev/null || true
           echo "NDK=$SDK/ndk/27.2.12479018" >> "$GITHUB_ENV"
           echo "BUILD_TOOLS=$SDK/build-tools/35.0.0" >> "$GITHUB_ENV"
           echo "ANDROID_JAR=$SDK/platforms/android-35/android.jar" >> "$GITHUB_ENV"
