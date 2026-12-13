@@ -59,10 +59,9 @@ index 1ba864f..2133758 100644
 +            }
 +        }
          match value {
-@@ -44,6 +93,6 @@ pub fn compact(value: Value) -> CallToolResult {
-     result
+@@ -44,6 +93,0 @@ pub fn compact(value: Value) -> CallToolResult {
  }
- pub fn bytes(value: &Value) -> usize {
+pub fn bytes(value: &Value) -> usize {
 -    serde_json::to_vec(&compact(value.clone())).unwrap().len()
 +    serde_json::to_vec(&compact(value.clone())).unwrap().len()
  }
