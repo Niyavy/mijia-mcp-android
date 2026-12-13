@@ -1,5 +1,12 @@
 # 更新日志
 
+## 1.0.5（未发布）
+
+- 新增**高级设置 → MCP 工具服务**：先说明九个工具的职责（清单、房间目录、连接状态、工具检索、技能说明只读；控制、场景、自动化经米家云端助手执行），再给出逐项开关，并可一键「全部启用」「仅只读工具」「应用并重启」。
+- 停用的工具不再出现在 `tools/list` 与 `tools_search` 结果中，直接调用返回 `toolDisabled`；`tools/list` 的 schema 与统计随开关变化。
+- 原生侧新增 `MIJIA_DISABLED_TOOLS`（逗号分隔）环境变量与 `mcp_core::tool_filter`（OnceLock 缓存、按需过滤、空集合零开销），由 App 在启动服务时下发，重启后生效。
+- 新增 `patches/0004-mcp-tool-toggles.patch`，CI 与本地构建链变为四个补丁；`docs/BUILD.md` 的补丁列表需同步为 0001–0004。
+
 ## 1.0.4（versionCode 4）
 
 - 新增**免鉴权模式**：原生 `bearer_rejection()` 支持 `MIJIA_NO_AUTH=1`，开启后 MCP 端点不校验 `Authorization`。App 高级设置增加开关，配置复制 / 自检 / MCP 调用同步适配。
