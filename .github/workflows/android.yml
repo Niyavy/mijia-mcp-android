@@ -10,39 +10,59 @@ on:
       - '.github/workflows/android.yml'
 
 permissions:
-  contents: read
+  contents: write
+  issues: write
 
 jobs:
-  headless:
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch upstream v0.1.4 and apply patches
+      - name: Fetch upstream v0.1.4
         run: |
           set -euo pipefail
           git clone --branch v0.1.4 --depth 1 https://github.com/ALittlePandaMan/mijia-desktop.git upstream
           cd upstream
           test "$(git rev-parse HEAD)" = "4034ec900869f95c6f9fadfef95468c57418fb93"
-          git apply "$GITHUB_WORKSPACE/patches/0001-android-headless.patch"
-          git apply "$GITHUB_WORKSPACE/patches/0002-room-directory-tools.patch"
-          git apply "$GITHUB_WORKSPACE/patches/0003-readable-device-directory.patch"
 
-      - name: Rust toolchain
+      - name: Apply android patches
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup target add aarch64-linux-android
+          set -euo pipefail
+          cd upstream
+          for p in 0001-android-headless 0002-room-directory-tools 0003-readable-device-directory; do
+            echo "== git apply $p.patch =="
+            awk 1 "$GITHUB_WORKSPACE/patches/$p.patch" > "/tmp/$p.patch"
+            git apply --verbose "/tmp/$p.patch"
+          done
+          test -f src-tauri/src/headless_main.rs
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Rust toolchain and android target
+        run: |
+          set -euo pipefail
+          CH=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' upstream/rust-toolchain.toml)
+          echo "pinned toolchain: $CH"
+          rustup toolchain install "$CH" --profile minimal
+          rustup target add --toolchain "$CH" aarch64-linux-android
 
       - uses: android-actions/setup-android@v3
 
-      - name: NDK r27c
+      - name: Install NDK r27c and build tools
         run: |
           set -euo pipefail
-          yes | sdkmanager --install "ndk;27.2.12479018" >/dev/null
+          (yes | sdkmanager --licenses > /dev/null 2>&1) || true
+          yes | sdkmanager --install "ndk;27.2.12479018" "build-tools;35.0.0" "platforms;android-35" > /dev/null
           echo "NDK=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "ANDROID_JAR=$ANDROID_HOME/platforms/android-35/android.jar" >> "$GITHUB_ENV"
 
-      - name: Build mijia-headless
+      - name: Cargo build mijia-headless
         working-directory: upstream/src-tauri
         run: |
           set -euo pipefail
@@ -50,22 +70,66 @@ jobs:
           printf '#!/bin/sh\nexec "%s/aarch64-linux-android26-clang" "$@"\n' "$BIN" > /tmp/cc.sh
           printf '#!/bin/sh\nexec "%s/aarch64-linux-android26-clang++" "$@"\n' "$BIN" > /tmp/cxx.sh
           chmod +x /tmp/cc.sh /tmp/cxx.sh
-          sed -i 's#^linker = .*#linker = "/tmp/cc.sh"#' .cargo/config.toml
-          export CC_aarch64_linux_android=/tmp/cc.sh
-          export CXX_aarch64_linux_android=/tmp/cxx.sh
-          export AR_aarch64_linux_android="$BIN/llvm-ar"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=/tmp/cc.sh
-          cargo build --release --no-default-features --features headless --target aarch64-linux-android
+          mkdir -p .cargo
+          printf '[target.aarch64-linux-android]\nlinker = "/tmp/cc.sh"\n' > .cargo/config.toml
+          CXX_aarch64_linux_android=/tmp/cxx.sh \
+          AR_aarch64_linux_android="$BIN/llvm-ar" \
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=/tmp/cc.sh \
+          cargo build --release --no-default-features --features headless --bin mijia-headless --target aarch64-linux-android
 
-      - name: Stage native binary
+      - name: Stage native library
         run: |
           set -euo pipefail
+          SRC="upstream/src-tauri/target/aarch64-linux-android/release/mijia-headless"
+          test -f "$SRC"
           mkdir -p app/lib/arm64-v8a
-          cp upstream/src-tauri/target/aarch64-linux-android/release/mijia-headless app/lib/arm64-v8a/libmijiaexec.so
+          cp "$SRC" app/lib/arm64-v8a/libmijiaexec.so
           ls -lh app/lib/arm64-v8a/libmijiaexec.so
 
-      - uses: actions/upload-artifact@v4
+      - name: Build signed APK
+        env:
+          ROOT: ${{ github.workspace }}/app
+          TOOLS: ${{ github.workspace }}/ci-tools
+          AJAR: ${{ env.ANDROID_JAR }}
+        run: |
+          set -euo pipefail
+          PATH="$BUILD_TOOLS:$PATH"
+          mkdir -p "$TOOLS"
+          cp "$BUILD_TOOLS/lib/d8.jar" "$TOOLS/r8g.jar"
+          keytool -genkeypair -v -keystore "$TOOLS/debug.jks" -storepass android -keypass android \
+            -alias mijia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mijia CI" > /dev/null
+          cd app
+          sh build.sh
+          ls -lh mijia-mcp-android.apk
+          sha256sum mijia-mcp-android.apk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: mijia-headless
-          path: app/lib/arm64-v8a/libmijiaexec.so
+          name: mijia-mcp-apk
+          path: app/mijia-mcp-android.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish downloadable release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="ci-${GITHUB_RUN_NUMBER}"
+          cp app/mijia-mcp-android.apk mijia-mcp-android.apk
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" mijia-mcp-android.apk --clobber
+          else
+            gh release create "$TAG" mijia-mcp-android.apk --title "CI build $TAG" --notes "Automated build of $GITHUB_SHA"
+          fi
+          gh release view "$TAG" --json assets -q '.assets[].name'
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh run view "$GITHUB_RUN_ID" --log-failed > /tmp/failed.log 2>/dev/null || true
+          tail -c 60000 /tmp/failed.log > /tmp/failed_tail.log || true
+          gh issue create --title "CI failure #$GITHUB_RUN_NUMBER" --body-file /tmp/failed_tail.log || true
