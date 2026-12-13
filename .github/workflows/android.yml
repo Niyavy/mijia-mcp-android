@@ -126,16 +126,23 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish downloadable release asset
+      - name: Publish versioned release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="ci-${GITHUB_RUN_NUMBER}"
-          cp app/mijia-mcp-android.apk mijia-mcp-android.apk
+          VERSION=$(sed -n 's/.*--version-name \([0-9.]*\).*/\1/p' app/build.sh | head -1)
+          CODE=$(sed -n 's/.*--version-code \([0-9]*\).*/\1/p' app/build.sh | head -1)
+          test -n "$VERSION"
+          TAG="v${VERSION}"
+          ASSET="mijia-mcp-${VERSION}.apk"
+          cp app/mijia-mcp-android.apk "$ASSET"
+          sha256sum "$ASSET"
+          printf 'versionName %s / versionCode %s\n\n构建：CI #%s，提交 %s。\n\n本 APK 使用调试证书 CN=Mijia CI 签名，与仓库内历史版本证书不同，覆盖安装前请先卸载旧版并重新扫码登录。\n\n更新内容见仓库 CHANGELOG.md。\n' \
+            "$VERSION" "$CODE" "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA}" > /tmp/notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" mijia-mcp-android.apk --clobber
+            gh release upload "$TAG" "$ASSET" --clobber
           else
-            gh release create "$TAG" mijia-mcp-android.apk --title "CI build $TAG" --notes "Automated build of $GITHUB_SHA"
+            gh release create "$TAG" "$ASSET" --title "米家 MCP ${VERSION}" --notes-file /tmp/notes.md --latest
           fi
-          gh release view "$TAG" --json assets -q '.assets[].name'
+          gh release view "$TAG" --json tagName,url -q '.url'
