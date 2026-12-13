@@ -67,6 +67,8 @@ pub fn bytes(value: &Value) -> usize {
  }
 diff --git a/src-tauri/src/mcp_core/guide/tests.rs b/src-tauri/src/mcp_core/guide/tests.rs
 index cdf98f7..814a3f2 100644
+--- a/src-tauri/src/mcp_core/guide/tests.rs b/src-tauri/src/mcp_core/guide/tests.rs
+index cdf98f7..814a3f2 100644
 --- a/src-tauri/src/mcp_core/guide/tests.rs
 +++ b/src-tauri/src/mcp_core/guide/tests.rs
 @@ -12,8 +12,18 @@ use super::*;
