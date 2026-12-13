@@ -1,0 +1,37 @@
+name: Bootstrap app patch
+
+# 一次性迁移：把 patches/android-app-tool-toggles.patch 应用到 app/ 源码并提交回 master，
+# 随后删除该补丁文件。仅在推送这个补丁文件时触发，用完可删除本工作流。
+
+on:
+  push:
+    paths:
+      - 'patches/android-app-tool-toggles.patch'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Apply, commit and push
+        run: |
+          set -euo pipefail
+          git config user.name "eta-ci"
+          git config user.email "eta-ci@users.noreply.github.com"
+          awk 1 patches/android-app-tool-toggles.patch > /tmp/app.patch
+          git apply --verbose /tmp/app.patch || git apply --verbose --ignore-whitespace /tmp/app.patch
+          test -f app/src/com/mijia/mcp/Prefs.java
+          grep -q "disabledTools" app/src/com/mijia/mcp/Prefs.java
+          grep -q "buildToolSection" app/src/com/mijia/mcp/MainActivity.java
+          grep -q "MIJIA_DISABLED_TOOLS" app/src/com/mijia/mcp/Deployer.java
+          git rm -f patches/android-app-tool-toggles.patch
+          git add -A
+          git commit -m "app: 高级设置新增 MCP 工具服务开关"
+          git push origin HEAD:master
