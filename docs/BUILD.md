@@ -15,9 +15,11 @@
 ## 1. 生成 headless 二进制
 
 ```bash
-git clone https://github.com/ALittlePandaMan/mijia-desktop.git
+git clone --branch v0.1.4 https://github.com/ALittlePandaMan/mijia-desktop.git
+# headless 补丁基线：4034ec900869f95c6f9fadfef95468c57418fb93
 cd mijia-desktop
 git apply /path/to/mijia-mcp-android/patches/0001-android-headless.patch
+git apply /path/to/mijia-mcp-android/patches/0002-room-directory-tools.patch
 cd src-tauri
 
 export NDK=/path/to/android-ndk-r27c
