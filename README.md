@@ -3,7 +3,7 @@
 把 [米家桌面版 mijia-desktop](https://github.com/ALittlePandaMan/mijia-desktop)（Tauri 2 + Rust 的 Windows 米家客户端）的**扫码登录**和 **MCP 服务**移植到 Android 手机，让手机成为一台常开的米家 MCP 服务器，保留云端设备控制能力。
 
 > 参考项目：[ALittlePandaMan/mijia-desktop](https://github.com/ALittlePandaMan/mijia-desktop)
-> 本项目是独立第三方移植，与小米 / 米家无隶属关系；上游原创代码为 MIT 许可。
+> 本项目是独立第三方移植，与小米/米家无隶属关系；上游原创代码为 MIT 许可。
 
 [![APK 1.0.4](https://img.shields.io/badge/APK-1.0.4-2563eb)](release/mijia-mcp-1.0.4.apk)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
@@ -42,15 +42,15 @@
 ## 特性
 
 - 扫码登录：一次扫码同时完成米家登录 + 云端助手授权，登录态持久化
-- MCP Streamable HTTP：七个工具与上游一致 —— `miot_ask_assistant`、`get_assistant_task`、`cancel_assistant_task`、`miot_list_devices`、`get_status`、`tools_search`、`skills_manage`
-- 家庭 / 设备清单（5 分钟缓存、游标翻页）、云端设备控制与读数、场景与自动化
+- MCP Streamable HTTP：九个工具：`miot_ask_assistant`、`get_assistant_task`、`cancel_assistant_task`、`miot_list_devices`、`get_status`、`tools_search`、`skills_manage`，新增 `list_rooms`、`get_room_devices` 房间目录查询
+- 家庭/设备清单（5 分钟缓存、游标翻页），以及按家庭与房间查询设备目录；云端设备控制与读数、场景与自动化
 - 局域网接入：端口、Bearer、监听地址均可配置
 - **免鉴权模式**：客户端无需 Bearer，直接按 URL 连接
 - **无障碍保活**：系统无障碍服务常驻看护，前台服务或原生进程掉线自动拉起
 - 开机自启、前台服务 + `PARTIAL_WAKE_LOCK`、root 免冻结白名单
-- 退出登录 / 切换账号（`POST /logout`）
+- 退出登录/切换账号（`POST /logout`）
 
-未移植（依赖 Windows 桌面环境）：桌面小组件、多路摄像头监控 / 回看 / 对讲、插件运行时（wasmi）、本地直连（miiocli / HID）、应用内更新。
+未移植（依赖 Windows 桌面环境）：桌面小组件、多路摄像头监控/回看/对讲、插件运行时（wasmi）、本地直连（miiocli/HID）、应用内更新。
 
 ## 工作原理
 
@@ -82,7 +82,7 @@ APK 侧的关键点：
 ### 扫码登录
 
 1. 打开 App →「获取二维码」。
-2. 用米家 App / 系统扫一扫的**相册识别**功能识别屏幕上的二维码（同一台手机最方便），或用另一台设备对着屏幕扫。
+2. 用米家 App/系统扫一扫的**相册识别**功能识别屏幕上的二维码（同一台手机最方便），或用另一台设备对着屏幕扫。
 3. 扫码后切回本 App，登录流程会自动确认。
 4. 顶部状态卡片显示「账号 · 已登录」和「助手 · 已授权」即完成。
 
@@ -157,7 +157,7 @@ Android OEM 会冻结后台进程：端口仍在监听、TCP 能建连，但没�
 | --- | --- | --- |
 | GET | `/status` | 服务状态、会话、助手授权状态 |
 | GET | `/mcp/key` | 读取当前 Bearer |
-| POST | `/login` | 发起扫码登录，返回 attemptId / 二维码 |
+| POST | `/login` | 发起扫码登录，返回 attemptId/二维码 |
 | POST | `/login/poll` | 轮询登录结果 |
 | POST | `/assistant/start` | 发起云端助手授权 |
 | POST | `/assistant/poll` | 轮询助手授权结果 |
@@ -169,9 +169,11 @@ Android OEM 会冻结后台进程：端口仍在监听、TCP 能建连，但没�
 
 ```bash
 # 1) 取上游源码并打补丁
-git clone https://github.com/ALittlePandaMan/mijia-desktop.git
+git clone --branch v0.1.4 https://github.com/ALittlePandaMan/mijia-desktop.git
+# 锁定 headless 补丁对应的上游基线：4034ec900869f95c6f9fadfef95468c57418fb93
 cd mijia-desktop
 git apply /path/to/patches/0001-android-headless.patch
+git apply /path/to/patches/0002-room-directory-tools.patch
 
 # 2) 编译 headless 二进制（链接器指向 clang 包装脚本）
 cd src-tauri
@@ -193,7 +195,7 @@ cd ../app && sh build.sh
 ## 安全
 
 - 账号凭据只存 App 私有目录，AES-256-GCM 加密，master key 单独 0600；不出现在 DTO、日志、MCP 结果中。
-- 默认要求 Bearer；扫码 / 密钥 / 退出登录等控制接口只监听 `127.0.0.1`。
+- 默认要求 Bearer；扫码/密钥/退出登录等控制接口只监听 `127.0.0.1`。
 - 局域网模式会关闭 Host/Origin 的 DNS-rebinding 校验（否则手机 IP 直连会被拒），Bearer 是唯一门槛，建议定期点「随机密钥」。
 - **免鉴权模式会移除唯一门槛**：同网段任何设备都能直接调用设备控制。仅在可信局域网或本机回环场景开启；开启后建议把监听地址改成 `127.0.0.1`，至少不要在公共 Wi-Fi 上使用。
 - 无障碍保活服务不读取屏幕内容、不执行手势、不采集用户数据。
@@ -205,7 +207,7 @@ cd ../app && sh build.sh
 | --- | --- | --- |
 | MCP 客户端超时，App 显示「运行中」 | 后台进程被 OEM 冻结，端口仍在但没有响应 | 完成上面「后台保活」三步；看 App「运行日志」确认 |
 | 请求返回 401 | Bearer 不匹配，或未开启免鉴权却没带 Authorization | 用「复制 Bearer」重新获取；或开启免鉴权模式 |
-| 开启免鉴权后仍返回 401 | 使用的是旧版原生库 | 升级到 1.0.4 APK（内置重编译的 `libmijiaexec.so`） |
+| 开启免鉴权后仍返回 401 | 使用的是旧版原生库 | 升级到 1.0.4 APK（内置新原生库） |
 | 启动失败，日志出现 `portInUse` | 端口被占用 | 在高级设置换一个端口 |
 | 手机 IP 直连被拒绝 | Host/Origin 校验 | 打开「允许局域网访问」 |
 | 无法覆盖安装旧版 | 签名证书不同 | 先卸载旧版再安装，见「安装与升级」 |
@@ -226,7 +228,9 @@ app/                     Android 工程（Manifest / res / Java / build.sh / Zip
     BootReceiver.java      开机自启
   res/xml/                无障碍服务配置
 patches/                 针对上游 mijia-desktop 的 headless 补丁
-docs/                    构建与开发文档
+  0001-android-headless.patch
+  0002-room-directory-tools.patch
+  README.md、docs/BUILD.md 锁定可应用补丁的上游 v0.1.4
 release/                 已签名 APK
 ```
 
