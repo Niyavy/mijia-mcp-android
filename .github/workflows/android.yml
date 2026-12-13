@@ -130,19 +130,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION=$(sed -n 's/^VERSION_NAME=\(.*\)$/\1/p' app/build.sh | head -1)
-          CODE=$(sed -n 's/^VERSION_CODE=\(.*\)$/\1/p' app/build.sh | head -1)
+          VERSION=$(grep -m1 '^VERSION_NAME=' app/build.sh | cut -d= -f2)
+          CODE=$(grep -m1 '^VERSION_CODE=' app/build.sh | cut -d= -f2)
           test -n "$VERSION"
           test -n "$CODE"
-          echo "versionName=$VERSION versionCode=$CODE"
           TAG="v${VERSION}"
           ASSET="mijia-mcp-${VERSION}.apk"
           cp app/mijia-mcp-android.apk "$ASSET"
-          sha256sum "$ASSET"
-          printf 'versionName %s / versionCode %s\n\n构建：CI #%s，提交 %s。\n\n本 APK 使用调试证书 CN=Mijia CI 签名，与仓库内历史版本证书不同，覆盖安装前请先卸载旧版并重新扫码登录。\n\n更新内容见仓库 CHANGELOG.md。\n' \
-            "$VERSION" "$CODE" "${GITHUB_RUN_NUMBER}" "${GITHUB_SHA}" > /tmp/notes.md
+          SHA=$(sha256sum "$ASSET" | cut -d' ' -f1)
+          printf 'versionName %s / versionCode %s\n\n- 更新内容见 [CHANGELOG.md](https://github.com/%s/blob/master/CHANGELOG.md)\n- 工具开关说明见 README「高级设置 → MCP 工具服务」\n- 本 APK 使用调试证书 `CN=Mijia CI` 签名，与仓库内历史版本证书不同，覆盖安装前请先卸载旧版并重新扫码登录\n\nSHA-256：`%s`\n' \
+            "$VERSION" "$CODE" "${GITHUB_REPOSITORY}" "$SHA" > /tmp/notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
+            gh release edit "$TAG" --notes-file /tmp/notes.md
           else
             gh release create "$TAG" "$ASSET" --title "米家 MCP ${VERSION}" --notes-file /tmp/notes.md --latest
           fi
