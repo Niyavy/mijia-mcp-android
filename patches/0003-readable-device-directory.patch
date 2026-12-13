@@ -1,30 +1,5 @@
-diff --git a/src-tauri/src/mcp_core/guide/tests.rs b/src-tauri/src/mcp_core/guide/tests.rs
-index cdf98f7..814a3f2 100644
---- a/src-tauri/src/mcp_core/guide/tests.rs
-+++ b/src-tauri/src/mcp_core/guide/tests.rs
-@@ -12,8 +12,18 @@ use super::*;
-  assert_eq!(guide["examples"]["miot_ask_assistant"]["query"],"关闭客厅灯");
- }
- #[test]fn resource_pages_and_schema_stay_bounded_and_versioned(){
-- assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
-+ assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
-  assert!(resources().iter().any(|r|r.uri=="mijia://rooms/v1/selected-homes"));
-  assert!(serde_json::to_vec(&tools::definitions()).unwrap().len()<16384);
-  assert!(tools::definitions().iter().any(|t|t.name=="list_rooms"));
-  assert!(tools::definitions().iter().any(|t|t.name=="get_room_devices"));
-+ let readable=response::compact(json!({"total":10,"cursor":"next","summary":{"partial":false},"items":[{"home_id":"1","homeName":"家","roomName":"客厅","name":"灯","model":"mock.light","online":true}]}));
-+ let text=readable.content[0].as_text().unwrap().text.clone();
-+ assert!(text.contains("设备清单（共 10 台（分页）；本页显示 1 台，在线 1 台，离线 0 台）"));
-+ assert!(text.contains("还有下一页设备；可用返回的 cursor 继续读取。"));
-+ assert!(text.contains("家庭：家"));
-+ assert!(text.contains("✅ 在线  灯 · mock.light"));
-  assert_eq!(tools::search("select:get_room_devices")["tools"][0]["name"],"get_room_devices");
-  for resource in resources(){let result=resource_result(&resource.uri).unwrap();assert!(!result.contents.is_empty());}
-  for topic in topics(){let mut args=json!({"topic":topic});loop{let r=query(&args).unwrap();assert!(serde_json::to_vec(&r).unwrap().len()<=4096);let v=r.structured_content.unwrap();if let Some(c)=v["cursor"].as_str(){args["cursor"]=json!(c);}else{break}}}
-  assert!(!instructions().contains("get_usage_guide"));
- }
 diff --git a/src-tauri/src/mcp_core/response.rs b/src-tauri/src/mcp_core/response.rs
-index 1ba864f..189b9d4 100644
+index 1ba864f..2133758 100644
 --- a/src-tauri/src/mcp_core/response.rs
 +++ b/src-tauri/src/mcp_core/response.rs
 @@ -9,9 +9,58 @@ pub fn budget(name: &str) -> usize {
@@ -75,7 +50,6 @@ index 1ba864f..189b9d4 100644
 +}
 +
  pub fn compact(value: Value) -> CallToolResult {
--    // Text-only clients receive the same projection, with no duplicated raw JSON.
 +    // Text-only clients receive a readable projection while structuredContent keeps the full data.
      fn render(value: &Value, path: &str, lines: &mut Vec<String>) {
 +        if path.is_empty() {
@@ -85,24 +59,23 @@ index 1ba864f..189b9d4 100644
 +            }
 +        }
          match value {
-             Value::Object(map) => {
-                 for (key, value) in map {
-@@ -44,7 +93,7 @@ pub fn compact(value: Value) -> CallToolResult {
+@@ -44,6 +93,6 @@ pub fn compact(value: Value) -> CallToolResult {
      result
  }
  pub fn bytes(value: &Value) -> usize {
 -    serde_json::to_vec(&compact(value.clone())).unwrap().len()
-+    serde_json::to_vec(value).unwrap().len()
++    serde_json::to_vec(&compact(value.clone())).unwrap().len()
  }
 diff --git a/src-tauri/src/mcp_core/guide/tests.rs b/src-tauri/src/mcp_core/guide/tests.rs
-index cdf98f7..cdf98f7 100644
+index cdf98f7..814a3f2 100644
 --- a/src-tauri/src/mcp_core/guide/tests.rs
 +++ b/src-tauri/src/mcp_core/guide/tests.rs
 @@ -12,8 +12,18 @@ use super::*;
   assert_eq!(guide["examples"]["miot_ask_assistant"]["query"],"关闭客厅灯");
  }
  #[test]fn resource_pages_and_schema_stay_bounded_and_versioned(){
-  assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
+- assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
++ assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),9);
   assert!(resources().iter().any(|r|r.uri=="mijia://rooms/v1/selected-homes"));
   assert!(serde_json::to_vec(&tools::definitions()).unwrap().len()<16384);
   assert!(tools::definitions().iter().any(|t|t.name=="list_rooms"));
@@ -116,4 +89,3 @@ index cdf98f7..cdf98f7 100644
   assert_eq!(tools::search("select:get_room_devices")["tools"][0]["name"],"get_room_devices");
   for resource in resources(){let result=resource_result(&resource.uri).unwrap();assert!(!result.contents.is_empty());}
   for topic in topics(){let mut args=json!({"topic":topic});loop{let r=query(&args).unwrap();assert!(serde_json::to_vec(&r).unwrap().len()<=4096);let v=r.structured_content.unwrap();if let Some(c)=v["cursor"].as_str(){args["cursor"]=json!(c);}else{break}}}
-  assert!(!instructions().contains("get_usage_guide"));
