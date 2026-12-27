@@ -37,13 +37,15 @@ jobs:
         run: |
           set -euo pipefail
           cd upstream
-          for p in 0001-android-headless 0002-room-directory-tools 0003-readable-device-directory 0004-mcp-tool-toggles 0005-login-client-identity; do
+          for p in 0001-android-headless 0002-room-directory-tools 0003-readable-device-directory 0004-mcp-tool-toggles 0005-login-client-identity 0006-client-identity-module; do
             awk 1 "$GITHUB_WORKSPACE/patches/$p.patch" > "/tmp/$p.patch"
             git apply --verbose "/tmp/$p.patch"
           done
           test -f src-tauri/src/headless_main.rs
           test -f src-tauri/src/mcp_core/tool_filter.rs
           test -f src-tauri/src/client_identity.rs
+          grep -q 'client_identity::device_id(None)' src-tauri/src/auth.rs
+          ! grep -q 'lastpoll.json' src-tauri/src/auth.rs
 
       - uses: actions/setup-java@v5
         with:
