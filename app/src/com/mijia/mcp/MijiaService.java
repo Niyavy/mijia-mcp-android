@@ -100,7 +100,7 @@ public class MijiaService extends Service {
     }
 
     private Notification buildNotification() {
-        Intent open = new Intent(this, MainActivity.class);
+        Intent open = new Intent(this, MiuixActivity.class);
         int flag = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= 23) {
             flag |= PendingIntent.FLAG_IMMUTABLE;
