@@ -10,7 +10,7 @@ android {
     defaultConfig {
         applicationId = "com.mijia.mcp"
         minSdk = 26
-        targetSdk = 26
+        targetSdk = 35
         versionCode = 6
         versionName = "1.0.6"
     }
@@ -46,9 +46,7 @@ android {
     signingConfigs {
         create("release") {
             val signingFile = System.getenv("MIJIA_RELEASE_KEYSTORE")
-            if (!signingFile.isNullOrBlank()) {
-                storeFile = file(signingFile)
-            }
+            if (!signingFile.isNullOrBlank()) storeFile = file(signingFile)
             storePassword = System.getenv("MIJIA_RELEASE_STORE_PASSWORD") ?: "android"
             keyAlias = System.getenv("MIJIA_RELEASE_KEY_ALIAS") ?: "mijia"
             keyPassword = System.getenv("MIJIA_RELEASE_KEY_PASSWORD") ?: "android"
@@ -64,11 +62,6 @@ android {
 }
 
 dependencies {
-    // Miuix 0.9.4 selects its Android variant from Maven metadata. It brings in
-    // miuix-core, miuix-squircle, and the matching Compose 1.12.0 runtime.
     implementation("top.yukonga.miuix.kmp:miuix-ui:0.9.4")
-
-    // ComponentActivity provides lifecycle owners for ComposeView without
-    // pulling AndroidX Compose's separate activity-compose runtime.
     implementation("androidx.activity:activity:1.12.4")
 }
