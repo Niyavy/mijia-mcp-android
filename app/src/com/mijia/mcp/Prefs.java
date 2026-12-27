@@ -78,6 +78,18 @@ public final class Prefs {
         sp(c).edit().putBoolean("autostart", v).apply();
     }
 
+    /**
+     * 用户是否希望服务保持运行：点「停止」后置 false，
+     * 避免进程重启、自启或保活看护把已手动停止的服务又拉起来。
+     */
+    public static boolean serviceWanted(Context c) {
+        return sp(c).getBoolean("service_wanted", true);
+    }
+
+    public static void setServiceWanted(Context c, boolean v) {
+        sp(c).edit().putBoolean("service_wanted", v).apply();
+    }
+
     /** MCP 工具开关：保存被停用的工具名，空集合表示九个工具全部启用。 */
     public static java.util.Set<String> disabledTools(Context c) {
         java.util.Set<String> v = sp(c).getStringSet("disabled_tools", null);
