@@ -7,7 +7,7 @@
 | 项 | 值 |
 | --- | --- |
 | 包名 | `com.mijia.mcp` |
-| 版本 | 1.0.6（versionCode 6） |
+| 版本 | 1.0.7（versionCode 7） |
 | ABI | arm64-v8a |
 | 最低系统 | Android 8.0（API 26） |
 | UI | Kotlin + Compose + Miuix 0.9.4，主题跟随系统深浅色 |
@@ -36,7 +36,6 @@ CI APK 使用 `CN=Mijia CI` 调试证书；与旧版本证书不同导致无法�
 需要 JDK 17、Android SDK Platform 37、Build Tools 36、Gradle 9.4.1、Rust 与 NDK r27c。Miuix 0.9.4 AAR 要求 `minCompileSdk=37`。
 
 ```bash
-# 编译上游 headless Rust binary 并按 patches/ 应用 Android 补丁后：
 mkdir -p app/lib/arm64-v8a
 cp upstream/src-tauri/target/aarch64-linux-android/release/mijia-headless app/lib/arm64-v8a/libmijiaexec.so
 ./gradlew :app:assembleRelease
