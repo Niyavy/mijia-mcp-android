@@ -146,6 +146,7 @@ internal fun MiuixMainScreen(
                 MiuixButton(onClick = onAdvancedToggle, modifier = Modifier.fillMaxWidth()) { MiuixText(if (state.advancedExpanded) "收起设置" else "展开设置") }
                 if (state.advancedExpanded) {
                     Spacer(Modifier.height(12.dp))
+                    SettingSection("连接与自启")
                     MiuixTextField(value = state.port, onValueChange = onPortChange, label = "MCP 端口", singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
                     MiuixTextField(value = state.bindHost, onValueChange = onBindChange, label = "监听地址（0.0.0.0 = 允许局域网）", singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -155,13 +156,11 @@ internal fun MiuixMainScreen(
                     SettingToggle("免鉴权模式（客户端无需 Bearer）", state.noAuth, onNoAuthChange)
                     SettingToggle("允许局域网访问", state.allowLan, onAllowLanChange)
                     SettingToggle("开机自动启动服务", state.autoStart, onAutoStartChange)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        MiuixButton(onClick = onSaveSettings, modifier = Modifier.weight(1f)) { MiuixText("保存并重启") }
-                        MiuixButton(onClick = onRandomBearer, modifier = Modifier.weight(1f)) { MiuixText("随机密钥") }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    MiuixText("MCP 工具服务", style = MiuixTheme.textStyles.subtitle)
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(10.dp))
+                    ButtonPair("保存并重启", onSaveSettings, "随机密钥", onRandomBearer)
+
+                    Spacer(Modifier.height(16.dp))
+                    SettingSection("MCP 工具服务")
                     MiuixText("关闭工具后，它不再出现在 tools/list 和 tools_search 结果中。改动重启服务后生效。", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Spacer(Modifier.height(8.dp))
                     MiuixText("已启用 ${state.tools.values.count { it }} / ${MIJIA_TOOLS.size} 个工具", style = MiuixTheme.textStyles.body2)
@@ -176,27 +175,28 @@ internal fun MiuixMainScreen(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        MiuixButton(onClick = onEnableAllTools, modifier = Modifier.weight(1f)) { MiuixText("全部启用") }
-                        MiuixButton(onClick = onReadOnlyTools, modifier = Modifier.weight(1f)) { MiuixText("仅只读") }
-                    }
+                    Spacer(Modifier.height(8.dp))
+                    ButtonPair("全部启用", onEnableAllTools, "仅只读", onReadOnlyTools)
                     Spacer(Modifier.height(8.dp))
                     MiuixButton(onClick = onApplyTools, modifier = Modifier.fillMaxWidth()) { MiuixText("应用并重启服务") }
-                    Spacer(Modifier.height(14.dp))
-                    MiuixText("保活与诊断", style = MiuixTheme.textStyles.subtitle)
-                    MiuixText(if (state.accessibilityEnabled) "无障碍保活 · 已开启" else "无障碍保活 · 未开启", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+
+                    Spacer(Modifier.height(16.dp))
+                    SettingSection("保活与诊断")
+                    MiuixText(
+                        if (state.accessibilityEnabled) "● 无障碍保活已开启" else "○ 无障碍保活未开启",
+                        style = MiuixTheme.textStyles.body2,
+                        color = if (state.accessibilityEnabled) Color(0xFF12B76A) else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    MiuixText("保活设置", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Spacer(Modifier.height(6.dp))
+                    ButtonPair("忽略电池优化", onAskBattery, "自启动设置", onAutostart)
                     Spacer(Modifier.height(8.dp))
-                    MiuixButton(onClick = onAskBattery, modifier = Modifier.fillMaxWidth()) { MiuixText("忽略电池优化") }
+                    ButtonPair("root 免冻结", onRootKeepAlive, "无障碍保活", onAccessibility)
+                    Spacer(Modifier.height(12.dp))
+                    MiuixText("诊断", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Spacer(Modifier.height(6.dp))
-                    MiuixButton(onClick = onAutostart, modifier = Modifier.fillMaxWidth()) { MiuixText("自启动设置") }
-                    Spacer(Modifier.height(6.dp))
-                    MiuixButton(onClick = onRootKeepAlive, modifier = Modifier.fillMaxWidth()) { MiuixText("root 免冻结") }
-                    Spacer(Modifier.height(6.dp))
-                    MiuixButton(onClick = onAccessibility, modifier = Modifier.fillMaxWidth()) { MiuixText("无障碍保活设置") }
-                    Spacer(Modifier.height(8.dp))
-                    MiuixButton(onClick = onShowLog, modifier = Modifier.fillMaxWidth()) { MiuixText("运行日志") }
-                    Spacer(Modifier.height(6.dp))
-                    MiuixButton(onClick = onShowDataDir, modifier = Modifier.fillMaxWidth()) { MiuixText("数据目录") }
+                    ButtonPair("运行日志", onShowLog, "数据目录", onShowDataDir)
                 }
             }
             MiuixText("米家 MCP · Android 客户端", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 8.dp))
@@ -233,6 +233,25 @@ private fun InfoValue(label: String, value: String) {
         MiuixText(label, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         Spacer(Modifier.height(2.dp))
         MiuixText(value, style = MiuixTheme.textStyles.body2)
+    }
+}
+
+@Composable
+private fun SettingSection(title: String) {
+    MiuixText(title, style = MiuixTheme.textStyles.subtitle)
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun ButtonPair(
+    left: String,
+    onLeft: () -> Unit,
+    right: String,
+    onRight: () -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        MiuixButton(onClick = onLeft, modifier = Modifier.weight(1f)) { MiuixText(left) }
+        MiuixButton(onClick = onRight, modifier = Modifier.weight(1f)) { MiuixText(right) }
     }
 }
 
