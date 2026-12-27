@@ -5,5 +5,4 @@
     android:accessibilityFlags="flagDefault"
     android:canRetrieveWindowContent="false"
     android:description="@string/accessibility_desc"
-    android:notificationTimeout="100"
-    android:settingsActivity="com.mijia.mcp.MainActivity" />
+    android:notificationTimeout="100" />
