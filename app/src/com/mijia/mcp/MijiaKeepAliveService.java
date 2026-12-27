@@ -30,9 +30,11 @@ public class MijiaKeepAliveService extends AccessibilityService {
     private final Runnable watchdog = new Runnable() {
         public void run() {
             try {
-                safeStartForeground(MijiaKeepAliveService.this);
-                if (!Deployer.alive(MijiaKeepAliveService.this)) {
-                    Deployer.start(MijiaKeepAliveService.this);
+                if (Prefs.serviceWanted(MijiaKeepAliveService.this)) {
+                    safeStartForeground(MijiaKeepAliveService.this);
+                    if (!Deployer.alive(MijiaKeepAliveService.this)) {
+                        Deployer.start(MijiaKeepAliveService.this);
+                    }
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "watchdog tick failed", t);
@@ -79,6 +81,9 @@ public class MijiaKeepAliveService extends AccessibilityService {
 
     /** 后台场景下启动前台服务可能被系统拦截，失败时不影响原生进程自愈。 */
     private static void safeStartForeground(Context c) {
+        if (!Prefs.serviceWanted(c)) {
+            return;
+        }
         try {
             MijiaService.start(c);
         } catch (Throwable t) {
