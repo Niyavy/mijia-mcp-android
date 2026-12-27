@@ -1,0 +1,12 @@
+diff --git a/app/src/com/mijia/mcp/MiuixActivity.kt b/app/src/com/mijia/mcp/MiuixActivity.kt
+--- a/app/src/com/mijia/mcp/MiuixActivity.kt
++++ b/app/src/com/mijia/mcp/MiuixActivity.kt
+@@ -124,7 +124,7 @@
+                         onLogout = { confirmLogout(false) }, onSwitchAccount = { confirmLogout(true) },
+                         onCopyUrl = { copy("MCP 地址", mcpUrl()) },
+                         onCopyBearer = { if (Prefs.noAuth(host)) toast("当前为免鉴权模式，客户端无需 Bearer") else copy("Bearer", Prefs.bearer(host)) },
+-                        onCopyConfig = { copy("mcpServers 配置", clientConfigJson()) }, onSelfTest = { selfTest() }, onListDevices = { listDevices() },
++                        onCopyConfig = { copy("mcpServers 配置", clientConfigJson()) }, onSelfTest = { selfTest() }, onListDevices = { startActivity(Intent(host, DeviceListActivity::class.java)) },
+                         onAdvancedToggle = { patch { copy(advancedExpanded = !advancedExpanded) } },
+                         onPortChange = { value -> patch { copy(port = value) } }, onBindChange = { value -> patch { copy(bindHost = value) } },
+                         onBearerChange = { value -> patch { copy(bearerInput = value) } }, onNoAuthChange = { value -> patch { copy(noAuth = value) } },
