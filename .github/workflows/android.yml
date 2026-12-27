@@ -37,12 +37,13 @@ jobs:
         run: |
           set -euo pipefail
           cd upstream
-          for p in 0001-android-headless 0002-room-directory-tools 0003-readable-device-directory 0004-mcp-tool-toggles; do
+          for p in 0001-android-headless 0002-room-directory-tools 0003-readable-device-directory 0004-mcp-tool-toggles 0005-login-client-identity; do
             awk 1 "$GITHUB_WORKSPACE/patches/$p.patch" > "/tmp/$p.patch"
             git apply --verbose "/tmp/$p.patch"
           done
           test -f src-tauri/src/headless_main.rs
           test -f src-tauri/src/mcp_core/tool_filter.rs
+          test -f src-tauri/src/client_identity.rs
 
       - uses: actions/setup-java@v5
         with:
@@ -138,7 +139,7 @@ jobs:
           ASSET="mijia-mcp-${VERSION}.apk"
           cp app/mijia-mcp-android.apk "$ASSET"
           SHA=$(sha256sum "$ASSET" | cut -d' ' -f1)
-          printf 'versionName %s / versionCode %s\n\n- UI migrated to Kotlin Compose + Miuix 0.9.4\n- Light/dark theme follows system appearance\n- Native mijia-headless preserved\n- CI APK uses CN=Mijia CI signing certificate; uninstall older versions before installing if signatures differ\n\nSHA-256: `%s`\n' "$VERSION" "$CODE" "$SHA" > /tmp/notes.md
+          printf 'versionName %s / versionCode %s\n\n- 修复米家扫码登录会话交换：稳定客户端身份与 UA\n- 会话交换失败报告 HTTP 状态，未落盘认证响应\n- 修正 Android native headless 构建补丁\n\nSHA-256: `%s`\n' "$VERSION" "$CODE" "$SHA" > /tmp/notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
             gh release edit "$TAG" --notes-file /tmp/notes.md
