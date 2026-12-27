@@ -104,7 +104,6 @@ class MiuixActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        configureSystemBars()
         loadPreferences()
         if (savedInstanceState != null) {
             val attempt = savedInstanceState.getString("attempt", "")
@@ -141,6 +140,8 @@ class MiuixActivity : ComponentActivity() {
                 }
             }
         })
+        // DecorView is not ready before setContentView on this Android 17 build.
+        configureSystemBars()
         MijiaService.start(this)
     }
 
