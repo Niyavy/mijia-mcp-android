@@ -8,12 +8,15 @@ on:
       - 'app/**'
       - 'patches/**'
       - 'ci/**'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
       - '.github/workflows/android.yml'
 
 permissions:
   contents: write
   actions: read
-  issues: write
 
 jobs:
   build:
@@ -30,12 +33,11 @@ jobs:
           cd upstream
           test "$(git rev-parse HEAD)" = "4034ec900869f95c6f9fadfef95468c57418fb93"
 
-      - name: Apply android patches
+      - name: Apply Android patches
         run: |
           set -euo pipefail
           cd upstream
           for p in 0001-android-headless 0002-room-directory-tools 0003-readable-device-directory 0004-mcp-tool-toggles; do
-            echo "== git apply $p.patch =="
             awk 1 "$GITHUB_WORKSPACE/patches/$p.patch" > "/tmp/$p.patch"
             git apply --verbose "/tmp/$p.patch"
           done
@@ -46,12 +48,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
-      - name: Rust toolchain and android target
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+
+      - name: Rust toolchain and Android target
         run: |
           set -euo pipefail
           CH=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' upstream/rust-toolchain.toml)
-          echo "pinned toolchain: $CH"
           rustup toolchain install "$CH" --profile minimal
           rustup target add --toolchain "$CH" aarch64-linux-android
 
@@ -72,23 +79,22 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
-      - name: Install NDK r27c, build tools and platform
+      - name: Install SDK 37, Build Tools 36 and NDK r27c
         run: |
-          set -uo pipefail
-          (yes | sdkmanager --licenses > /dev/null 2>&1) || true
-          for pkg in "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"; do
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          for pkg in "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.2.12479018"; do
             echo "== installing $pkg =="
-            yes | sdkmanager --install "$pkg" > /tmp/sdk-install.log 2>&1 || echo "install non-zero: $pkg"
-            tail -8 /tmp/sdk-install.log || true
+            yes | sdkmanager --install "$pkg" >/tmp/sdk-install.log 2>&1 || { tail -30 /tmp/sdk-install.log; exit 1; }
+            tail -8 /tmp/sdk-install.log
           done
           echo "NDK=$SDK/ndk/27.2.12479018" >> "$GITHUB_ENV"
-          echo "BUILD_TOOLS=$SDK/build-tools/35.0.0" >> "$GITHUB_ENV"
-          echo "ANDROID_JAR=$SDK/platforms/android-35/android.jar" >> "$GITHUB_ENV"
-          test -f "$SDK/build-tools/35.0.0/aapt2"
-          test -f "$SDK/platforms/android-35/android.jar"
-          test -f "$SDK/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          test -f "$SDK/platforms/android-37.0/android.jar"
+          test -x "$SDK/build-tools/36.0.0/aapt2"
+          test -x "$SDK/platform-tools/adb"
+          test -x "$SDK/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
 
-      - name: Cargo build mijia-headless
+      - name: Build mijia-headless native executable
         working-directory: upstream/src-tauri
         run: sh "$GITHUB_WORKSPACE/ci/build-native.sh"
 
@@ -99,24 +105,26 @@ jobs:
           test -f "$SRC"
           mkdir -p app/lib/arm64-v8a
           cp "$SRC" app/lib/arm64-v8a/libmijiaexec.so
+          chmod 755 app/lib/arm64-v8a/libmijiaexec.so
           ls -lh app/lib/arm64-v8a/libmijiaexec.so
 
-      - name: Build signed APK
+      - name: Build signed APK with Gradle
         env:
-          ROOT: ${{ github.workspace }}/app
-          TOOLS: ${{ github.workspace }}/ci-tools
-          AJAR: ${{ env.ANDROID_JAR }}
+          MIJIA_RELEASE_STORE_PASSWORD: android
+          MIJIA_RELEASE_KEY_ALIAS: mijia
+          MIJIA_RELEASE_KEY_PASSWORD: android
         run: |
           set -euo pipefail
-          PATH="$BUILD_TOOLS:$PATH"
-          mkdir -p "$TOOLS"
-          cp "$BUILD_TOOLS/lib/d8.jar" "$TOOLS/r8g.jar"
-          keytool -genkeypair -v -keystore "$TOOLS/debug.jks" -storepass android -keypass android \
-            -alias mijia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mijia CI" > /dev/null
-          cd app
-          sh build.sh
-          ls -lh mijia-mcp-android.apk
-          sha256sum mijia-mcp-android.apk
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/mijia-ci.jks" -storepass android -keypass android \
+            -alias mijia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mijia CI" >/dev/null 2>&1
+          export MIJIA_RELEASE_KEYSTORE="$RUNNER_TEMP/mijia-ci.jks"
+          echo "MIJIA_RELEASE_KEYSTORE=$RUNNER_TEMP/mijia-ci.jks" >> "$GITHUB_ENV"
+          ./gradlew --no-daemon :app:assembleRelease
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          "$SDK/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
+          sha256sum "$APK"
+          cp "$APK" app/mijia-mcp-android.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -130,17 +138,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION=$(grep -m1 '^VERSION_NAME=' app/build.sh | cut -d= -f2)
-          CODE=$(grep -m1 '^VERSION_CODE=' app/build.sh | cut -d= -f2)
-          test -n "$VERSION"
-          test -n "$CODE"
+          VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          CODE=$(grep -m1 'versionCode = ' app/build.gradle.kts | sed -E 's/.*= ([0-9]+).*/\1/')
           TAG="v${VERSION}"
           ASSET="mijia-mcp-${VERSION}.apk"
           cp app/mijia-mcp-android.apk "$ASSET"
           SHA=$(sha256sum "$ASSET" | cut -d' ' -f1)
-          printf 'versionName %s / versionCode %s\n\n- 更新内容见 [CHANGELOG.md](https://github.com/%s/blob/master/CHANGELOG.md)\n- 工具开关说明见 README「高级设置 → MCP 工具服务」\n- 本 APK 使用调试证书 `CN=Mijia CI` 签名，与仓库内历史版本证书不同，覆盖安装前请先卸载旧版并重新扫码登录\n\nSHA-256：`%s`\n' \
-            "$VERSION" "$CODE" "${GITHUB_REPOSITORY}" "$SHA" > /tmp/notes.md
-          if gh release view "$TAG" > /dev/null 2>&1; then
+          printf 'versionName %s / versionCode %s\n\n- UI migrated to Kotlin Compose + Miuix 0.9.4\n- Light/dark theme follows system appearance\n- Native mijia-headless preserved\n- CI APK uses CN=Mijia CI signing certificate; uninstall older versions before installing if signatures differ\n\nSHA-256: `%s`\n' "$VERSION" "$CODE" "$SHA" > /tmp/notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
             gh release edit "$TAG" --notes-file /tmp/notes.md
           else
