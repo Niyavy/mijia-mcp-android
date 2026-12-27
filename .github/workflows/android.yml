@@ -153,7 +153,7 @@ jobs:
           ASSET="mijia-mcp-${VERSION}.apk"
           cp app/mijia-mcp-android.apk "$ASSET"
           SHA=$(sha256sum "$ASSET" | cut -d' ' -f1)
-          printf 'versionName %s / versionCode %s\n\n- 修复划掉后台后进程自启但核心服务未启动：新增进程级启动入口、onTaskRemoved 定时补拉与后台 FGS 拒绝兜底\n- 手动停止后不再被自启/看护误拉起，补充 USER_UNLOCKED 广播\n\nSHA-256: `%s`\n' "$VERSION" "$CODE" "$SHA" > /tmp/notes.md
+          printf 'versionName %s / versionCode %s\n\n- 优化高级设置排版：按连接与自启、MCP 工具服务、保活与诊断分区\n- 保活与诊断按钮改为双列网格，拆分为保活设置与诊断两组，并突出无障碍保活状态\n\nSHA-256: `%s`\n' "$VERSION" "$CODE" "$SHA" > /tmp/notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
             gh release edit "$TAG" --notes-file /tmp/notes.md
