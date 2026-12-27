@@ -1,4 +1,9 @@
-# 构建产物
+# Gradle / Android Studio
+.gradle/
+local.properties
+build/
+
+# Build outputs
 app/build/
 app/toolsclasses/
 app/lib/
@@ -7,7 +12,7 @@ app/lib/
 mijia-apk-android.apk
 app/mijia-mcp-android.apk
 
-# 编辑器
+# Editors
 .idea/
 .vscode/
 *.iml
