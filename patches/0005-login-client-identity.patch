@@ -81,6 +81,7 @@ index cd97301..318439c 100644
 +        let client=Client::builder().user_agent(user_agent(sid, &c.device_id)).cookie_provider(jar.clone()).timeout(Duration::from_secs(30)).redirect(reqwest::redirect::Policy::none()).build().map_err(AppError::network)?;
          let response=client.get("https://account.xiaomi.com/pass/serviceLogin").query(&[("sid",sid),("_json","true"),("_locale","zh_CN")]).send().await.map_err(AppError::network)?;
          if response.status().as_u16()==401{return Err(AppError::new("assistantSsoVerificationRequired","请重新验证当前小米账号。",false));}
+         if !response.status().is_success(){return Err(AppError::new("assistantAuthorizationNetwork","助手连接暂不可用，请稍后重试。",true));}
 @@ -495,7 +502,7 @@ impl LoginAttempt {
          drop(client);drop(jar);drop(pass);
          let jar=Arc::new(Jar::default());
@@ -129,104 +130,35 @@ index cd97301..318439c 100644
          Ok((user_id,security,token,id(&data["cUserId"])))
      }
  }
-diff --git a/src-tauri/src/client_identity.rs b/src-tauri/src/client_identity.rs
-new file mode 100644
-index 0000000..d8d188c
---- /dev/null
-+++ b/src-tauri/src/client_identity.rs
-@@ -0,0 +1,95 @@
-+//! The installation identity survives logout. It contains no account or hardware data.
-+use crate::error::{AppError, Result};
-+use sha2::{Digest, Sha256};
-+use std::sync::Mutex;
-+
-+pub(crate) const PRODUCT: &str = concat!("mijia-desktop/", env!("CARGO_PKG_VERSION"));
-+const SERVICE: &str = "io.mijiadesktop.client.instance.v1";
-+
-+pub(crate) fn user_agent(device_id: &str) -> String {
-+    let digest = Sha256::new()
-+        .chain_update(b"mijia-desktop/instance/v1\0")
-+        .chain_update(device_id)
-+        .finalize();
-+    let instance = format!("{digest:x}");
-+    format!(
-+        "{PRODUCT} ({}; instance/{instance:.24})",
-+        std::env::consts::OS
-+    )
-+}
-+
-+fn storage_error() -> AppError {
-+    AppError::new(
-+        "credentialStore",
-+        "无法读取或保存客户端标识，请检查系统凭据存储。",
-+        true,
-+    )
-+}
-+
-+fn valid(id: &str) -> bool {
-+    id.len() == 32 && id.bytes().all(|v| v.is_ascii_hexdigit())
-+}
-+
-+fn resolve(
-+    saved: Option<String>,
-+    legacy: Option<&str>,
-+    persist: impl FnOnce(&str) -> Result<()>,
-+) -> Result<String> {
-+    if let Some(id) = saved {
-+        return valid(&id).then_some(id).ok_or_else(storage_error);
-+    }
-+    let id = legacy
-+        .filter(|id| valid(id))
-+        .map(str::to_owned)
-+        .unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
-+    persist(&id)?;
-+    Ok(id)
-+}
-+
-+pub(crate) fn device_id(legacy: Option<&str>) -> Result<String> {
-+    // Serialize the first read/create across sign-in and assistant revalidation.
-+    static INIT: Mutex<()> = Mutex::new(());
-+    let _lock = INIT.lock().map_err(|_| storage_error())?;
-+    let entry = keyring::Entry::new(SERVICE, "desktop").map_err(|_| storage_error())?;
-+    let saved = match entry.get_password() {
-+        Ok(value) => Some(value),
-+        Err(keyring::Error::NoEntry) => None,
-+        Err(_) => return Err(storage_error()),
-+    };
-+    resolve(saved, legacy, |id| {
-+        entry.set_password(id).map_err(|_| storage_error())
-+    })
-+}
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    #[test]
-+    fn installation_survives_rescan_logout_and_account_change() {
-+        let mut stored = None;
-+        let first = resolve(None, None, |id| {
-+            stored = Some(id.to_owned());
-+            Ok(())
-+        })
-+        .unwrap();
-+        assert!(valid(&first));
-+        let other = resolve(None, None, |_| Ok(())).unwrap();
-+        assert_ne!(first, other);
-+        for legacy in [None, Some(other.as_str())] {
-+            let next = resolve(stored.clone(), legacy, |_| panic!("must not rotate")).unwrap();
-+            assert_eq!(first, next);
-+            assert_eq!(user_agent(&first), user_agent(&next));
-+        }
-+        assert_ne!(user_agent(&first), user_agent(&other));
-+        assert!(!user_agent(&first).contains(&first));
-+        assert!(user_agent(&first).starts_with(PRODUCT));
-+        assert_eq!(resolve(None, Some(&first), |_| Ok(())).unwrap(), first);
-+    }
-+
-+    #[test]
-+    fn failed_storage_never_silently_issues_a_new_identity() {
-+        assert!(resolve(None, None, |_| Err(storage_error())).is_err());
-+        assert!(resolve(Some("malformed".into()), None, |_| panic!()).is_err());
-+    }
-+}
+diff --git a/src-tauri/src/cloud.rs b/src-tauri/src/cloud.rs
+index 36fd00e..3814cef 100644
+--- a/src-tauri/src/cloud.rs
++++ b/src-tauri/src/cloud.rs
+@@ -1,5 +1,5 @@
+ use crate::{
+-    auth::{Credentials, USER_AGENT},
++    auth::Credentials,
+     crypto,
+     error::{AppError, Result},
+     models::{id, AccountProfile, Device, DevicePanel, Home, HomeOrder, Room, SplitRoute},
+@@ -170,7 +170,7 @@ impl Cloud {
+     pub fn new(credentials: Credentials) -> Result<Self> {
+         credentials.validate()?;
+         let client = Client::builder()
+-            .user_agent(USER_AGENT)
++            .user_agent(crate::client_identity::user_agent(&credentials.device_id))
+             // Mutations are tracked and independently confirmed by AppState.
+             // Never let transport policy replay them outside that state machine.
+             .retry(reqwest::retry::never())
+diff --git a/src-tauri/src/lib.rs b/src-tauri/src/lib.rs
+index 39ca55e..775b285 100644
+--- a/src-tauri/src/lib.rs
++++ b/src-tauri/src/lib.rs
+@@ -9,6 +9,7 @@ pub mod app_settings;
+ #[cfg(feature = "desktop")]
+ pub mod app_update;
+ pub mod auth;
++mod client_identity;
+ pub mod bath_heater;
+ mod bathroom;
+ pub mod camera;
