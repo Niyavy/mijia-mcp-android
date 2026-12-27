@@ -89,16 +89,17 @@ class MiuixActivity : ComponentActivity() {
 
     private fun configureSystemBars() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val decor = window.decorView
         if (Build.VERSION.SDK_INT >= 30) {
             window.statusBarColor = android.graphics.Color.TRANSPARENT
             window.navigationBarColor = android.graphics.Color.TRANSPARENT
-            window.insetsController?.setSystemBarsAppearance(
+            decor.windowInsetsController?.setSystemBarsAppearance(
                 if (dark) 0 else android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
             )
         } else {
             @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = if (dark) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            decor.systemUiVisibility = if (dark) 0 else android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         }
     }
 
@@ -140,7 +141,6 @@ class MiuixActivity : ComponentActivity() {
                 }
             }
         })
-        // DecorView is not ready before setContentView on this Android 17 build.
         configureSystemBars()
         MijiaService.start(this)
     }
@@ -206,12 +206,8 @@ class MiuixActivity : ComponentActivity() {
         }.start()
     }
     private fun assistantLabel(value: String): String = when (value) {
-        "authorized" -> "已授权"
-        "loginRequired" -> "未登录"
-        "connecting", "authorizing" -> "连接中"
-        "reverifyRequired" -> "需重新授权"
-        "unavailable" -> "不可用"
-        else -> value
+        "authorized" -> "已授权"; "loginRequired" -> "未登录"; "connecting", "authorizing" -> "连接中"
+        "reverifyRequired" -> "需重新授权"; "unavailable" -> "不可用"; else -> value
     }
 
     private fun requestQr() {
@@ -219,8 +215,7 @@ class MiuixActivity : ComponentActivity() {
         Thread {
             try {
                 val obj = JSONObject(Net.payload(Net.request("POST", controlUrl("/login"), "{}", null, 25000, null)))
-                val err = obj.optString("error", "")
-                if (err.isNotEmpty()) throw IOException("$err ${obj.optString("message")}")
+                val err = obj.optString("error", ""); if (err.isNotEmpty()) throw IOException("$err ${obj.optString("message")}")
                 val attempt = obj.optString("attemptId"); val expires = obj.optLong("expiresAt", 0); val rawData = obj.optString("qrDataUrl")
                 val bytes = Base64.decode(rawData.substringAfter(',', rawData), Base64.DEFAULT)
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
