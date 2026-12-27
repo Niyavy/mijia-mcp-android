@@ -8,6 +8,7 @@ on:
       - 'app/**'
       - 'patches/**'
       - 'ci/**'
+      - 'ui-patches/**'
       - 'gradle/**'
       - 'gradle.properties'
       - 'build.gradle.kts'
@@ -25,6 +26,17 @@ jobs:
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+
+      - name: Apply Android UI patches
+        run: |
+          set -euo pipefail
+          for p in ui-patches/*.patch; do
+            [ -e "$p" ] || continue
+            echo "== applying $p =="
+            git apply --verbose "$p"
+          done
+          test -f app/src/com/mijia/mcp/DeviceListActivity.kt
+          grep -q 'DeviceListActivity' app/src/com/mijia/mcp/MiuixActivity.kt
 
       - name: Fetch upstream v0.1.4
         run: |
@@ -141,7 +153,7 @@ jobs:
           ASSET="mijia-mcp-${VERSION}.apk"
           cp app/mijia-mcp-android.apk "$ASSET"
           SHA=$(sha256sum "$ASSET" | cut -d' ' -f1)
-          printf 'versionName %s / versionCode %s\n\n- 修复米家扫码登录会话交换：稳定客户端身份与 UA\n- 会话交换失败报告 HTTP 状态，未落盘认证响应\n- 修正 Android native headless 构建补丁\n\nSHA-256: `%s`\n' "$VERSION" "$CODE" "$SHA" > /tmp/notes.md
+          printf 'versionName %s / versionCode %s\n\n- 新增独立设备清单页：自动拉取全部 MCP 分页\n- 按家庭/房间分组，支持搜索与在线筛选\n- 优化设备卡片排版与在线状态展示\n\nSHA-256: `%s`\n' "$VERSION" "$CODE" "$SHA" > /tmp/notes.md
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET" --clobber
             gh release edit "$TAG" --notes-file /tmp/notes.md
