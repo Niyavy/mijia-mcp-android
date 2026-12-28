@@ -135,7 +135,7 @@ class MiuixActivity : ComponentActivity() {
                         onEnableAllTools = { applyToolPreset(true) }, onReadOnlyTools = { applyToolPreset(false) },
                         onApplyTools = { MijiaService.start(host); toast("正在按新工具开关重启服务"); scheduleRefresh(1500) },
                         onAskBattery = { askBattery() }, onAutostart = { openAutostart() }, onRootKeepAlive = { applyRootKeepAlive() },
-                        onAccessibility = { openAccessibility() }, onShowLog = { showLog() }, onShowDataDir = { toast(Deployer.dataDir(host).absolutePath) },
+                        onAccessibility = { openAccessibility() }, onShowLog = { startActivity(Intent(host, LogActivity::class.java)) },
                         onDismissDialog = { dismissDialog() }, onConfirmDialog = { screen.value.dialogAction?.invoke(); dismissDialog() }
                     )
                 }
@@ -381,11 +381,6 @@ class MiuixActivity : ComponentActivity() {
             } catch (e: Exception) { "失败：${e.message}" }
             main.post { setBusy(""); showDialog("保活设置结果", output); refreshStatus() }
         }.start()
-    }
-    private fun showLog() {
-        val file = Deployer.logFile(this)
-        val text = if (file.exists()) try { file.readLines().takeLast(300).joinToString("\n") } catch (e: Exception) { "读取日志失败：$e" } else "暂无日志（服务尚未启动过）"
-        showDialog("运行日志", text)
     }
     private fun showDialog(title: String, message: String, positive: String = "关闭", action: (() -> Unit)? = null) { patch { copy(dialogTitle = title, dialogMessage = message, dialogPositive = positive, dialogAction = action) } }
     private fun dismissDialog() { patch { copy(dialogTitle = "", dialogMessage = "", dialogPositive = "", dialogAction = null) } }
