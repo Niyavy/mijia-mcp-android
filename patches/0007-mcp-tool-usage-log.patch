@@ -1,0 +1,34 @@
+diff --git a/src-tauri/src/mcp/mod.rs b/src-tauri/src/mcp/mod.rs
+--- a/src-tauri/src/mcp/mod.rs
++++ b/src-tauri/src/mcp/mod.rs
+@@ -355,6 +355,8 @@
+         request: CallToolRequestParams,
+         _: RequestContext<RoleServer>,
+     ) -> std::result::Result<CallToolResponse, rmcp::ErrorData> {
++        #[cfg(feature = "headless")]
++        let started = std::time::Instant::now();
+         crate::mcp_core::tools::require_known_tool(&request.name)?;
+         if self.1 != self.0.key_epoch.load(std::sync::atomic::Ordering::Acquire) {
+             return Ok(CallToolResult::structured_error(json!({"kind":"revoked"})).into());
+@@ -375,6 +377,21 @@
+                 json!({"kind":"timeout","retryWrite":false,"message":"请求超时；控制结果未知时仅查询原任务，不新建控制请求或重复下发。"}),
+             ),
+         };
++        #[cfg(feature = "headless")]
++        {
++            let status = if result.is_error == Some(true) { "error" } else { "ok" };
++            let ts = std::time::SystemTime::now()
++                .duration_since(std::time::UNIX_EPOCH)
++                .unwrap_or_default()
++                .as_millis();
++            eprintln!(
++                "[tool] ts={} name={} ms={} status={}",
++                ts,
++                request.name,
++                started.elapsed().as_millis(),
++                status
++            );
++        }
+         Ok(result.into())
+     }
+ }
