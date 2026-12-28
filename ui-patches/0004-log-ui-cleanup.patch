@@ -1,0 +1,30 @@
+diff --git a/app/src/com/mijia/mcp/MainActivity.java b/app/src/com/mijia/mcp/MainActivity.java
+--- a/app/src/com/mijia/mcp/MainActivity.java
++++ b/app/src/com/mijia/mcp/MainActivity.java
+@@ -565,12 +565,7 @@
+         advancedBody.addView(row3);
+         row3.addView(button("运行日志", C_SECONDARY, C_TEXT, new View.OnClickListener() {
+             public void onClick(View v) {
+-                showLog();
+-            }
+-        }, 0), rowParams());
+-        row3.addView(button("数据目录", C_SECONDARY, C_TEXT, new View.OnClickListener() {
+-            public void onClick(View v) {
+-                toast(Deployer.dataDir(MainActivity.this).getAbsolutePath());
++                startActivity(new Intent(MainActivity.this, LogActivity.class));
+             }
+         }, 0), rowParams());
+     }
+@@ -1316,12 +1311,6 @@
+         }).start();
+     }
+ 
+-    private void showLog() {
+-        File log = Deployer.logFile(this);
+-        String text = log.exists() ? tail(log, 300) : "暂无日志（服务尚未启动过）";
+-        alert("运行日志", text);
+-    }
+-
+     private static String tail(File f, int lines) {
+         RandomAccessFile raf = null;
+         try {
