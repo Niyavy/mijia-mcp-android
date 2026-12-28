@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -67,7 +69,6 @@ internal fun MiuixMainScreen(
     onRootKeepAlive: () -> Unit,
     onAccessibility: () -> Unit,
     onShowLog: () -> Unit,
-    onShowDataDir: () -> Unit,
     onDismissDialog: () -> Unit,
     onConfirmDialog: () -> Unit
 ) {
@@ -196,7 +197,13 @@ internal fun MiuixMainScreen(
                     Spacer(Modifier.height(12.dp))
                     MiuixText("诊断", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Spacer(Modifier.height(6.dp))
-                    ButtonPair("运行日志", onShowLog, "数据目录", onShowDataDir)
+                    MiuixButton(
+                        onClick = onShowLog,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        cornerRadius = 12.dp
+                    ) { MiuixText("查看运行日志") }
                 }
             }
             MiuixText("米家 MCP · Android 客户端", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 8.dp))
