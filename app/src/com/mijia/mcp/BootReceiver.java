@@ -8,11 +8,18 @@ import android.content.Intent;
 public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (!Prefs.autoStart(context)) {
+        String action = intent == null ? null : intent.getAction();
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
+                && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                && !Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(action)
+                && !Intent.ACTION_USER_UNLOCKED.equals(action)) {
+            return;
+        }
+        if (!Prefs.autoStart(context) || !Prefs.serviceWanted(context)) {
             return;
         }
         try {
-            MijiaService.start(context);
+            MijiaService.ensureStarted(context);
         } catch (Throwable ignored) {
         }
     }

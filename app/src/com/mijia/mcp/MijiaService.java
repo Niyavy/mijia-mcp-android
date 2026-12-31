@@ -1,5 +1,6 @@
 package com.mijia.mcp;
 
+import android.annotation.SuppressLint;
 import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -8,25 +9,29 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.util.Log;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * 前台服务：承载原生 MCP 进程，常驻通知，被杀后由系统按 START_STICKY 重新拉起。
+ * 承载原生 MCP 进程的前台服务。
+ *
+ * <p>用户启动、配置重启和自动恢复走不同入口。自动恢复只检查
+ * {@link Prefs#serviceWanted(Context)}，手动停止后不会自行恢复。</p>
  */
 public class MijiaService extends Service {
     private static final String TAG = "MijiaService";
-    public static final String ACTION_START = "com.mijia.mcp.START";
-    public static final String ACTION_STOP = "com.mijia.mcp.STOP";
+    private static final String ACTION_LAUNCH = "com.mijia.mcp.LAUNCH";
     private static final String ACTION_RESTART = "com.mijia.mcp.RESTART";
     private static final int NID = 1001;
     private static final int RESTART_REQUEST = 1002;
     private static final String CHANNEL = "mijia_mcp";
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
 
     private static volatile boolean running;
 
@@ -45,28 +50,23 @@ public class MijiaService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        String action = intent == null ? ACTION_START : intent.getAction();
-        if (ACTION_STOP.equals(action)) {
-            Prefs.setServiceWanted(this, false);
-            cancelRestart(this);
+        String action = intent == null ? ACTION_LAUNCH : intent.getAction();
+        if (!Prefs.serviceWanted(this)) {
             releaseWake();
             stopForeground(true);
             stopSelf();
-            new Thread(new Runnable() {
-                public void run() {
-                    Deployer.stop(MijiaService.this);
-                }
-            }).start();
             return START_NOT_STICKY;
         }
-        startForeground(NID, buildNotification());
+        showForeground();
         acquireWake();
-        // 网络探测与进程拉起不能占用主线程（StrictMode 会直接抛异常）。
-        new Thread(new Runnable() {
-            public void run() {
+        final boolean restart = ACTION_RESTART.equals(action);
+        WORKER.execute(() -> {
+            if (restart) {
+                Deployer.restart(MijiaService.this);
+            } else {
                 Deployer.start(MijiaService.this);
             }
-        }, "mijia-deploy").start();
+        });
         return START_STICKY;
     }
 
@@ -77,7 +77,7 @@ public class MijiaService extends Service {
         super.onDestroy();
     }
 
-    /** 划掉后台任务时系统回调此方法，但不会重启 START_STICKY 服务，需主动安排重拉。 */
+    /** 划掉任务卡片后，部分 OEM 系统只会重新创建进程。安排一次延迟补拉。 */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
@@ -87,17 +87,44 @@ public class MijiaService extends Service {
     }
 
     @Override
+    public void onTimeout(int startId, int fgsType) {
+        Log.w(TAG, "foreground service timeout, type=" + fgsType);
+        Deployer.logLine(this, "[service] foreground timeout type=" + fgsType);
+        stopForeground(true);
+        stopSelf();
+        WORKER.execute(() -> Deployer.stop(this));
+    }
+
+    @Override
     public IBinder onBind(Intent intent) {
         return null;
     }
 
+    private void showForeground() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(
+                    NID,
+                    buildNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(
+                    NID,
+                    buildNotification(),
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } else {
+            startForeground(NID, buildNotification());
+        }
+    }
+
+    /** 前台服务运行期间持有，停止、销毁或系统超时时释放。 */
+    @SuppressLint("WakelockTimeout")
     private void acquireWake() {
         if (wakeLock != null && wakeLock.isHeld()) {
             return;
         }
         try {
-            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mijia:mcp");
+            PowerManager manager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mijia:mcp");
             wakeLock.setReferenceCounted(false);
             wakeLock.acquire();
         } catch (Throwable t) {
@@ -116,52 +143,43 @@ public class MijiaService extends Service {
     }
 
     private void ensureChannel() {
-        if (Build.VERSION.SDK_INT < 26) {
-            return;
-        }
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "米家 MCP 服务",
+        NotificationManager manager =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        NotificationChannel channel = new NotificationChannel(
+                CHANNEL,
+                "米家 MCP 服务",
                 NotificationManager.IMPORTANCE_LOW);
         channel.setShowBadge(false);
-        nm.createNotificationChannel(channel);
+        manager.createNotificationChannel(channel);
     }
 
     private Notification buildNotification() {
         Intent open = new Intent(this, MiuixActivity.class);
-        int flag = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= 23) {
-            flag |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        PendingIntent pi = PendingIntent.getActivity(this, 0, open, flag);
-        Notification.Builder b = new Notification.Builder(this, CHANNEL)
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+        PendingIntent intent = PendingIntent.getActivity(this, 0, open, flags);
+        return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_sys_upload_done)
                 .setContentTitle("米家 MCP 服务运行中")
                 .setContentText("MCP · " + Prefs.mcpBindHost(this) + ":" + Prefs.port(this) + "/mcp")
-                .setContentIntent(pi)
-                .setOngoing(true);
-        return b.build();
+                .setContentIntent(intent)
+                .setOngoing(true)
+                .build();
     }
 
     private static PendingIntent restartIntent(Context c) {
-        Intent i = new Intent(c, RestartReceiver.class).setAction(ACTION_RESTART);
-        int flag = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_ONE_SHOT;
-        if (Build.VERSION.SDK_INT >= 23) {
-            flag |= PendingIntent.FLAG_IMMUTABLE;
-        }
-        return PendingIntent.getBroadcast(c, RESTART_REQUEST, i, flag);
+        Intent intent = new Intent(c, RestartReceiver.class);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT
+                | PendingIntent.FLAG_ONE_SHOT
+                | PendingIntent.FLAG_IMMUTABLE;
+        return PendingIntent.getBroadcast(c, RESTART_REQUEST, intent, flags);
     }
 
     private static void scheduleRestart(Context c) {
         try {
-            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            AlarmManager manager = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             long when = System.currentTimeMillis() + 1500L;
-            if (Build.VERSION.SDK_INT >= 23) {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, restartIntent(c));
-            } else if (Build.VERSION.SDK_INT >= 19) {
-                am.setExact(AlarmManager.RTC_WAKEUP, when, restartIntent(c));
-            } else {
-                am.set(AlarmManager.RTC_WAKEUP, when, restartIntent(c));
-            }
+            PendingIntent intent = restartIntent(c);
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, intent);
         } catch (Throwable t) {
             Log.w(TAG, "scheduleRestart", t);
         }
@@ -169,54 +187,79 @@ public class MijiaService extends Service {
 
     private static void cancelRestart(Context c) {
         try {
-            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-            am.cancel(restartIntent(c));
+            AlarmManager manager = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            manager.cancel(restartIntent(c));
         } catch (Throwable ignored) {
         }
     }
 
+    /** 用户显式启动。 */
     public static void start(Context context) {
-        final Context c = context.getApplicationContext();
-        Prefs.setServiceWanted(c, true);
+        launch(context, ACTION_LAUNCH, true);
+    }
+
+    /** 配置保存后显式重启，确保新进程读取新环境变量。 */
+    public static void restart(Context context) {
+        launch(context, ACTION_RESTART, true);
+    }
+
+    /**
+     * 系统自动恢复入口。不改变用户运行意愿，手动停止后直接返回。
+     */
+    public static void ensureStarted(Context context) {
+        Context c = context.getApplicationContext();
+        if (!Prefs.serviceWanted(c)) {
+            return;
+        }
+        launch(c, ACTION_LAUNCH, false);
+    }
+
+    private static void launch(Context context, String action, boolean claimWanted) {
+        Context c = context.getApplicationContext();
+        if (claimWanted) {
+            Prefs.setServiceWanted(c, true);
+        } else if (!Prefs.serviceWanted(c)) {
+            return;
+        }
         cancelRestart(c);
-        Intent i = new Intent(c, MijiaService.class).setAction(ACTION_START);
+        Intent intent = new Intent(c, MijiaService.class).setAction(action);
         try {
-            if (Build.VERSION.SDK_INT >= 26) {
-                c.startForegroundService(i);
-            } else {
-                c.startService(i);
-            }
+            c.startForegroundService(intent);
             return;
         } catch (Throwable t) {
-            // Android 12+ 后台启动前台服务会被系统拒绝（ForegroundServiceStartNotAllowedException）。
             Deployer.logLine(c, "[service] startForegroundService rejected: " + t);
             Log.w(TAG, "startForegroundService failed", t);
         }
-        // 兜底 1：已授权 root 时借 shell/root 身份绕过后台 FGS 限制。
-        // 兜底 2：无论前台服务能否拉起，先确保原生 MCP 进程在跑。
-        new Thread(new Runnable() {
-            public void run() {
+
+        WORKER.execute(() -> {
+            if (Prefs.rootEnabled(c) && Prefs.serviceWanted(c)) {
                 try {
-                    Process p = new ProcessBuilder("su", "-c",
+                    Process process = new ProcessBuilder(
+                            "su",
+                            "-c",
                             "am start-foreground-service -n " + c.getPackageName() + "/.MijiaService")
-                            .redirectErrorStream(true).start();
-                    BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()));
-                    String out = br.readLine();
-                    br.close();
-                    p.waitFor();
-                    Deployer.logLine(c, "[service] root start-foreground-service: " + out);
+                            .redirectErrorStream(true)
+                            .start();
+                    process.waitFor();
                 } catch (Throwable t) {
-                    Deployer.logLine(c, "[service] root fallback failed: " + t);
+                    Deployer.logLine(c, "[service] root start fallback failed: " + t);
                 }
-                Deployer.start(c);
             }
-        }, "mijia-start-fallback").start();
+            if (Prefs.serviceWanted(c)) {
+                if (ACTION_RESTART.equals(action)) {
+                    Deployer.restart(c);
+                } else {
+                    Deployer.start(c);
+                }
+            }
+        });
     }
 
-    public static void stop(Context c) {
+    public static void stop(Context context) {
+        Context c = context.getApplicationContext();
         Prefs.setServiceWanted(c, false);
         cancelRestart(c);
-        Intent i = new Intent(c, MijiaService.class).setAction(ACTION_STOP);
-        c.startService(i);
+        c.stopService(new Intent(c, MijiaService.class));
+        WORKER.execute(() -> Deployer.stop(c));
     }
 }

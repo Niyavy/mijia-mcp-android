@@ -11,6 +11,7 @@ app/lib/
 *.apk.idsig
 mijia-apk-android.apk
 app/mijia-mcp-android.apk
+dist/
 
 # Editors
 .idea/

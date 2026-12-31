@@ -1,74 +1,53 @@
 name: Build Android APK
 
 on:
-  workflow_dispatch:
+  pull_request:
   push:
     branches: [master]
-    paths:
-      - 'app/**'
-      - 'patches/**'
-      - 'ci/**'
-      - 'ui-patches/**'
-      - 'gradle/**'
-      - 'gradle.properties'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - '.github/workflows/android.yml'
+    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: read
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-24.04
     timeout-minutes: 150
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
-      - name: Apply Android UI patches
+      - name: Verify checked-in native backend
         run: |
           set -euo pipefail
-          for p in ui-patches/*.patch; do
-            [ -e "$p" ] || continue
-            echo "== applying $p =="
-            git apply --verbose "$p"
-          done
-          test -f app/src/com/mijia/mcp/DeviceListActivity.kt
-          grep -q 'DeviceListActivity' app/src/com/mijia/mcp/MiuixActivity.kt
-
-      - name: Fetch upstream v0.1.4
-        run: |
-          set -euo pipefail
-          git clone --branch v0.1.4 --depth 1 https://github.com/ALittlePandaMan/mijia-desktop.git upstream
-          cd upstream
-          test "$(git rev-parse HEAD)" = "4034ec900869f95c6f9fadfef95468c57418fb93"
-
-      - name: Apply Android patches
-        run: |
-          set -euo pipefail
-          cd upstream
-          for p in 0001-android-headless 0002-room-directory-tools 0003-readable-device-directory 0004-mcp-tool-toggles 0005-login-client-identity 0006-client-identity-module 0007-mcp-tool-usage-log; do
-            awk 1 "$GITHUB_WORKSPACE/patches/$p.patch" > "/tmp/$p.patch"
-            git apply --verbose "/tmp/$p.patch"
-          done
-          test -f src-tauri/src/headless_main.rs
-          test -f src-tauri/src/mcp_core/tool_filter.rs
-          test -f src-tauri/src/client_identity.rs
-          grep -q 'client_identity::device_id(None)' src-tauri/src/auth.rs
-          ! grep -q 'lastpoll.json' src-tauri/src/auth.rs
+          test -f native/src-tauri/src/headless_main.rs
+          test -f native/src-tauri/src/mcp_core/tool_filter.rs
+          test -f native/src-tauri/src/client_identity.rs
+          grep -q 'client_identity::device_id(None)' native/src-tauri/src/auth.rs
+          grep -q 'MIJIA_CONTROL_TOKEN_FILE' native/src-tauri/src/headless_main.rs
+          ! grep -q 'lastpoll.json' native/src-tauri/src/auth.rs
 
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
           cache: gradle
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.4.1"
 
       - name: Rust toolchain and Android target
         run: |
           set -euo pipefail
-          CH=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' upstream/rust-toolchain.toml)
+          CH=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' native/rust-toolchain.toml)
           rustup toolchain install "$CH" --profile minimal
           rustup target add --toolchain "$CH" aarch64-linux-android
 
@@ -92,72 +71,95 @@ jobs:
         run: |
           set -euo pipefail
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          for pkg in "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.2.12479018"; do
-            echo "== installing $pkg =="
-            sdkmanager --install "$pkg" >/tmp/sdk-install.log 2>&1 || { tail -30 /tmp/sdk-install.log; exit 1; }
+          for package_name in "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;27.2.12479018"; do
+            echo "== installing $package_name =="
+            sdkmanager --install "$package_name" >/tmp/sdk-install.log 2>&1 || {
+              tail -30 /tmp/sdk-install.log
+              exit 1
+            }
             tail -8 /tmp/sdk-install.log
           done
           echo "NDK=$SDK/ndk/27.2.12479018" >> "$GITHUB_ENV"
           test -f "$SDK/platforms/android-37.0/android.jar"
-          test -x "$SDK/platform-tools/adb"
           test -x "$SDK/build-tools/36.0.0/aapt2"
           test -x "$SDK/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
 
       - name: Build mijia-headless native executable
-        working-directory: upstream/src-tauri
+        working-directory: native/src-tauri
         run: sh "$GITHUB_WORKSPACE/ci/build-native.sh"
 
       - name: Stage native library
         run: |
           set -euo pipefail
-          SRC="upstream/src-tauri/target/aarch64-linux-android/release/mijia-headless"
-          test -f "$SRC"
-          mkdir -p app/lib/arm64-v8a
-          cp "$SRC" app/lib/arm64-v8a/libmijiaexec.so
+          SOURCE="native/src-tauri/target/aarch64-linux-android/release/mijia-headless"
+          test -f "$SOURCE"
+          mkdir -p app/lib/arm64-v8a dist
+          cp "$SOURCE" app/lib/arm64-v8a/libmijiaexec.so
           chmod 755 app/lib/arm64-v8a/libmijiaexec.so
-          ls -lh app/lib/arm64-v8a/libmijiaexec.so
 
-      - name: Build signed APK with Gradle
-        env:
-          MIJIA_RELEASE_STORE_PASSWORD: android
-          MIJIA_RELEASE_KEY_ALIAS: mijia
-          MIJIA_RELEASE_KEY_PASSWORD: android
+      - name: Read app version
+        id: app_version
         run: |
           set -euo pipefail
-          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/mijia-ci.jks" -storepass android -keypass android \
-            -alias mijia -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Mijia CI" >/dev/null 2>&1
-          export MIJIA_RELEASE_KEYSTORE="$RUNNER_TEMP/mijia-ci.jks"
-          echo "MIJIA_RELEASE_KEYSTORE=$RUNNER_TEMP/mijia-ci.jks" >> "$GITHUB_ENV"
-          gradle --no-daemon :app:assembleRelease
-          APK=app/build/outputs/apk/release/app-release.apk
-          test -f "$APK"
+          VERSION=$(sed -n 's/^MIJIA_VERSION_NAME=//p' gradle.properties)
+          CODE=$(sed -n 's/^MIJIA_VERSION_CODE=//p' gradle.properties)
+          test -n "$VERSION"
+          test -n "$CODE"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+
+      - name: Run Android unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Build debug APK
+        if: github.ref_type != 'tag'
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/mijia-mcp-debug-${{ steps.app_version.outputs.version }}.apk"
+
+      - name: Build signed release APK
+        if: github.ref_type == 'tag'
+        env:
+          MIJIA_KEYSTORE_BASE64: ${{ secrets.MIJIA_KEYSTORE_BASE64 }}
+          MIJIA_RELEASE_STORE_PASSWORD: ${{ secrets.MIJIA_RELEASE_STORE_PASSWORD }}
+          MIJIA_RELEASE_KEY_ALIAS: ${{ secrets.MIJIA_RELEASE_KEY_ALIAS }}
+          MIJIA_RELEASE_KEY_PASSWORD: ${{ secrets.MIJIA_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "v${{ steps.app_version.outputs.version }}" = "$GITHUB_REF_NAME"
+          test -n "$MIJIA_KEYSTORE_BASE64"
+          test -n "$MIJIA_RELEASE_STORE_PASSWORD"
+          test -n "$MIJIA_RELEASE_KEY_ALIAS"
+          test -n "$MIJIA_RELEASE_KEY_PASSWORD"
+          printf '%s' "$MIJIA_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export MIJIA_RELEASE_KEYSTORE="$RUNNER_TEMP/release.jks"
+          ./gradlew --no-daemon :app:assembleRelease
+          APK="dist/mijia-mcp-${{ steps.app_version.outputs.version }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
           "$SDK/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
           sha256sum "$APK"
-          cp "$APK" app/mijia-mcp-android.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mijia-mcp-apk
-          path: app/mijia-mcp-android.apk
+          name: mijia-mcp-${{ github.ref_name }}
+          path: dist/*.apk
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish versioned release
+      - name: Publish immutable GitHub release
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          VERSION=$(grep -m1 'versionName = ' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          CODE=$(grep -m1 'versionCode = ' app/build.gradle.kts | sed -E 's/.*= ([0-9]+).*/\1/')
-          TAG="v${VERSION}"
-          ASSET="mijia-mcp-${VERSION}.apk"
-          cp app/mijia-mcp-android.apk "$ASSET"
-          SHA=$(sha256sum "$ASSET" | cut -d' ' -f1)
-          printf 'versionName %s / versionCode %s\n\n- 保活设置新增「隐藏后台卡片」开关，避免清理后台时误划掉卡片导致服务中断，可随时恢复显示后台卡片\n- 保活设置重排为五个按钮：两行双列 + 一行全宽开关，附当前状态与恢复方式提示\n\nSHA-256: `%s`\n' "$VERSION" "$CODE" "$SHA" > /tmp/notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$ASSET" --clobber
-            gh release edit "$TAG" --notes-file /tmp/notes.md
-          else
-            gh release create "$TAG" "$ASSET" --title "米家 MCP ${VERSION}" --notes-file /tmp/notes.md --latest
+          APK="dist/mijia-mcp-${{ steps.app_version.outputs.version }}.apk"
+          test -f "$APK"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists; refusing to replace its assets." >&2
+            exit 1
           fi
-          gh release view "$TAG" --json tagName,url -q '.url'
+          gh release create "$GITHUB_REF_NAME" "$APK" \
+            --title "米家 MCP ${{ steps.app_version.outputs.version }}" \
+            --generate-notes \
+            --latest

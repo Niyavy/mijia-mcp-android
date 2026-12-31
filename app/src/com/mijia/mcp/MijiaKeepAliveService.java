@@ -10,6 +10,10 @@ import android.provider.Settings;
 import android.util.Log;
 import android.view.accessibility.AccessibilityEvent;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.Locale;
+
 /**
  * 无障碍保活服务。
  *
@@ -27,21 +31,28 @@ public class MijiaKeepAliveService extends AccessibilityService {
     private static final long WATCHDOG_MS = 60_000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Runnable watchdog = new Runnable() {
         public void run() {
-            try {
-                if (Prefs.serviceWanted(MijiaKeepAliveService.this)) {
-                    safeStartForeground(MijiaKeepAliveService.this);
-                    if (!Deployer.alive(MijiaKeepAliveService.this)) {
-                        Deployer.start(MijiaKeepAliveService.this);
+            if (Prefs.serviceWanted(MijiaKeepAliveService.this)) {
+                worker.execute(() -> {
+                    try {
+                        MijiaService.ensureStarted(MijiaKeepAliveService.this);
+                    } catch (Throwable t) {
+                        Log.w(TAG, "watchdog tick failed", t);
                     }
-                }
-            } catch (Throwable t) {
-                Log.w(TAG, "watchdog tick failed", t);
+                });
             }
             handler.postDelayed(this, WATCHDOG_MS);
         }
     };
+
+    @Override
+    public void onDestroy() {
+        handler.removeCallbacks(watchdog);
+        worker.shutdownNow();
+        super.onDestroy();
+    }
 
     @Override
     protected void onServiceConnected() {
@@ -60,7 +71,7 @@ public class MijiaKeepAliveService extends AccessibilityService {
         handler.removeCallbacks(watchdog);
         handler.post(watchdog);
         // 无障碍服务被系统拉起时，顺带确保前台服务与原生进程在跑。
-        safeStartForeground(this);
+        worker.execute(() -> MijiaService.ensureStarted(this));
     }
 
     @Override
@@ -79,18 +90,6 @@ public class MijiaKeepAliveService extends AccessibilityService {
         return super.onUnbind(intent);
     }
 
-    /** 后台场景下启动前台服务可能被系统拦截，失败时不影响原生进程自愈。 */
-    private static void safeStartForeground(Context c) {
-        if (!Prefs.serviceWanted(c)) {
-            return;
-        }
-        try {
-            MijiaService.start(c);
-        } catch (Throwable t) {
-            Log.w(TAG, "start MijiaService failed", t);
-        }
-    }
-
     /** 判断本 App 的无障碍服务是否已在系统设置中被启用。 */
     static boolean isEnabled(Context c) {
         try {
@@ -98,7 +97,8 @@ public class MijiaKeepAliveService extends AccessibilityService {
             String enabled = Settings.Secure.getString(
                     c.getContentResolver(),
                     Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            return enabled != null && enabled.toLowerCase().contains(expected.toLowerCase());
+            return enabled != null
+                    && enabled.toLowerCase(Locale.ROOT).contains(expected.toLowerCase(Locale.ROOT));
         } catch (Throwable t) {
             return false;
         }

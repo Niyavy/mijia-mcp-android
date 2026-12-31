@@ -68,6 +68,7 @@ internal fun MiuixMainScreen(
     onAutostart: () -> Unit,
     onRootKeepAlive: () -> Unit,
     onAccessibility: () -> Unit,
+    onToggleHideRecents: () -> Unit,
     onShowLog: () -> Unit,
     onDismissDialog: () -> Unit,
     onConfirmDialog: () -> Unit
@@ -150,12 +151,12 @@ internal fun MiuixMainScreen(
                     SettingSection("连接与自启")
                     MiuixTextField(value = state.port, onValueChange = onPortChange, label = "MCP 端口", singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    MiuixTextField(value = state.bindHost, onValueChange = onBindChange, label = "监听地址（0.0.0.0 = 允许局域网）", singleLine = true, modifier = Modifier.fillMaxWidth())
+                    MiuixTextField(value = state.bindHost, onValueChange = onBindChange, label = "监听地址（关闭局域网时固定为 127.0.0.1）", singleLine = true, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
                     MiuixTextField(value = state.bearerInput, onValueChange = onBearerChange, label = "Bearer 密钥", singleLine = true, enabled = !state.noAuth, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    SettingToggle("免鉴权模式（客户端无需 Bearer）", state.noAuth, onNoAuthChange)
-                    SettingToggle("允许局域网访问", state.allowLan, onAllowLanChange)
+                    SettingToggle("免鉴权模式（仅本机，开启后关闭局域网）", state.noAuth, onNoAuthChange)
+                    SettingToggle("允许局域网访问（必须使用 Bearer）", state.allowLan, onAllowLanChange)
                     SettingToggle("开机自动启动服务", state.autoStart, onAutoStartChange)
                     Spacer(Modifier.height(10.dp))
                     ButtonPair("保存并重启", onSaveSettings, "随机密钥", onRandomBearer)
@@ -194,6 +195,20 @@ internal fun MiuixMainScreen(
                     ButtonPair("忽略电池优化", onAskBattery, "自启动设置", onAutostart)
                     Spacer(Modifier.height(8.dp))
                     ButtonPair("root 免冻结", onRootKeepAlive, "无障碍保活", onAccessibility)
+                    Spacer(Modifier.height(8.dp))
+                    MiuixButton(
+                        onClick = onToggleHideRecents,
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        cornerRadius = 12.dp
+                    ) { MiuixText(if (state.hideRecents) "显示后台卡片" else "隐藏后台卡片") }
+                    Spacer(Modifier.height(4.dp))
+                    MiuixText(
+                        if (state.hideRecents) "● 后台卡片已隐藏 · 从桌面图标打开本应用可恢复显示"
+                        else "○ 后台卡片显示中 · 隐藏后可避免误划掉后台中断服务",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = if (state.hideRecents) Color(0xFF12B76A) else MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
                     Spacer(Modifier.height(12.dp))
                     MiuixText("诊断", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     Spacer(Modifier.height(6.dp))

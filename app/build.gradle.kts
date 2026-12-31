@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val appVersionCode = providers.gradleProperty("MIJIA_VERSION_CODE").get().toInt()
+val appVersionName = providers.gradleProperty("MIJIA_VERSION_NAME").get()
+
 android {
     namespace = "com.mijia.mcp"
     compileSdk = 37
@@ -11,8 +14,8 @@ android {
         applicationId = "com.mijia.mcp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.10"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     sourceSets {
@@ -22,6 +25,10 @@ android {
             kotlin.setSrcDirs(listOf("src"))
             res.setSrcDirs(listOf("res"))
             jniLibs.setSrcDirs(listOf("lib"))
+        }
+        getByName("test") {
+            java.setSrcDirs(listOf("tests/java"))
+            kotlin.setSrcDirs(listOf("tests/kotlin"))
         }
     }
 
@@ -75,4 +82,6 @@ dependencies {
     // ComponentActivity provides lifecycle owners for ComposeView without
     // pulling AndroidX Compose's separate activity-compose runtime.
     implementation("androidx.activity:activity:1.12.4")
+
+    testImplementation("junit:junit:4.13.2")
 }

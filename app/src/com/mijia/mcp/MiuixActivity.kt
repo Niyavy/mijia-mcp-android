@@ -1,6 +1,9 @@
 package com.mijia.mcp
 
+import android.app.ActivityManager
+import android.Manifest
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.ContentValues
@@ -15,6 +18,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Base64
@@ -34,7 +38,6 @@ import java.io.IOException
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
-import java.util.HashMap
 
 internal data class ToolInfo(val id: String, val title: String, val description: String)
 internal val MIJIA_TOOLS = listOf(
@@ -66,11 +69,12 @@ internal data class MiuixUiState(
     val mcpUrl: String = "",
     val bearer: String = "",
     val port: String = "8765",
-    val bindHost: String = "0.0.0.0",
+    val bindHost: String = "127.0.0.1",
     val bearerInput: String = "",
     val noAuth: Boolean = false,
-    val allowLan: Boolean = true,
+    val allowLan: Boolean = false,
     val autoStart: Boolean = true,
+    val hideRecents: Boolean = false,
     val tools: Map<String, Boolean> = emptyMap(),
     val advancedExpanded: Boolean = false,
     val accessibilityEnabled: Boolean = false,
@@ -86,6 +90,8 @@ class MiuixActivity : ComponentActivity() {
     private val screen = mutableStateOf(MiuixUiState())
     private var resumed = false
     private var pollInFlight = false
+    @Volatile
+    private var destroyed = false
 
     private fun configureSystemBars() {
         val dark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -105,6 +111,12 @@ class MiuixActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Net.setControlToken(Prefs.controlToken(this))
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 44)
+        }
         loadPreferences()
         if (savedInstanceState != null) {
             val attempt = savedInstanceState.getString("attempt", "")
@@ -123,33 +135,42 @@ class MiuixActivity : ComponentActivity() {
                         onRequestQr = { requestQr() }, onSaveQr = { saveQrToGallery() }, onPollLogin = { pollLogin() },
                         onLogout = { confirmLogout(false) }, onSwitchAccount = { confirmLogout(true) },
                         onCopyUrl = { copy("MCP 地址", mcpUrl()) },
-                        onCopyBearer = { if (Prefs.noAuth(host)) toast("当前为免鉴权模式，客户端无需 Bearer") else copy("Bearer", Prefs.bearer(host)) },
-                        onCopyConfig = { copy("mcpServers 配置", clientConfigJson()) }, onSelfTest = { selfTest() }, onListDevices = { listDevices() },
+                        onCopyBearer = { if (Prefs.noAuth(host)) toast("当前为免鉴权模式，客户端无需 Bearer") else copy("Bearer", Prefs.bearer(host), sensitive = true) },
+                        onCopyConfig = { copy("mcpServers 配置", clientConfigJson(), sensitive = true) }, onSelfTest = { selfTest() }, onListDevices = { startActivity(Intent(host, DeviceListActivity::class.java)) },
                         onAdvancedToggle = { patch { copy(advancedExpanded = !advancedExpanded) } },
                         onPortChange = { value -> patch { copy(port = value) } }, onBindChange = { value -> patch { copy(bindHost = value) } },
-                        onBearerChange = { value -> patch { copy(bearerInput = value) } }, onNoAuthChange = { value -> patch { copy(noAuth = value) } },
-                        onAllowLanChange = { value -> patch { copy(allowLan = value) } }, onAutoStartChange = { value -> patch { copy(autoStart = value) } },
+                        onBearerChange = { value -> patch { copy(bearerInput = value) } },
+                        onNoAuthChange = { value -> patch { copy(noAuth = value, allowLan = if (value) false else allowLan) } },
+                        onAllowLanChange = { value -> patch { copy(allowLan = value, noAuth = if (value) false else noAuth) } },
+                        onAutoStartChange = { value -> patch { copy(autoStart = value) } },
                         onSaveSettings = { saveSettings() },
-                        onRandomBearer = { patch { copy(bearerInput = java.util.UUID.randomUUID().toString().replace("-", "").take(24)) } },
+                        onRandomBearer = { patch { copy(bearerInput = Prefs.newBearer()) } },
                         onToolChange = { id, enabled -> Prefs.setToolEnabled(host, id, enabled); updateToolStates(); toast("已${if (enabled) "启用" else "停用"} $id，重启服务后生效") },
                         onEnableAllTools = { applyToolPreset(true) }, onReadOnlyTools = { applyToolPreset(false) },
-                        onApplyTools = { MijiaService.start(host); toast("正在按新工具开关重启服务"); scheduleRefresh(1500) },
+                        onApplyTools = { MijiaService.restart(host); toast("正在按新工具开关重启服务"); scheduleRefresh(1500) },
                         onAskBattery = { askBattery() }, onAutostart = { openAutostart() }, onRootKeepAlive = { applyRootKeepAlive() },
-                        onAccessibility = { openAccessibility() }, onShowLog = { startActivity(Intent(host, LogActivity::class.java)) },
+                        onAccessibility = { openAccessibility() }, onToggleHideRecents = { toggleHideRecents() },
+                        onShowLog = { startActivity(Intent(host, LogActivity::class.java)) },
                         onDismissDialog = { dismissDialog() }, onConfirmDialog = { screen.value.dialogAction?.invoke(); dismissDialog() }
                     )
                 }
             }
         })
         configureSystemBars()
-        MijiaService.start(this)
+        applyRecentsVisibility()
+        MijiaService.ensureStarted(this)
     }
 
     override fun onResume() {
-        super.onResume(); resumed = true; refreshStatus(); main.removeCallbacks(refreshLoop); main.postDelayed(refreshLoop, 3000)
+        super.onResume(); resumed = true; refreshStatus(); applyRecentsVisibility(); main.removeCallbacks(refreshLoop); main.postDelayed(refreshLoop, 3000)
         if (screen.value.loginAttempt.isNotEmpty()) main.postDelayed(pollLoop, 1000)
     }
     override fun onPause() { resumed = false; main.removeCallbacks(refreshLoop); main.removeCallbacks(pollLoop); main.removeCallbacks(qrTick); super.onPause() }
+    override fun onDestroy() {
+        destroyed = true
+        main.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
     override fun onSaveInstanceState(outState: Bundle) { outState.putString("attempt", screen.value.loginAttempt); outState.putLong("expires", screen.value.expiresAt); super.onSaveInstanceState(outState) }
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) { super.onConfigurationChanged(newConfig); configureSystemBars() }
 
@@ -166,12 +187,19 @@ class MiuixActivity : ComponentActivity() {
     }
 
     private fun patch(transform: MiuixUiState.() -> MiuixUiState) { screen.value = screen.value.transform() }
+    private fun onMain(action: () -> Unit) {
+        if (destroyed) return
+        main.post {
+            if (!destroyed) action()
+        }
+    }
     private fun loadPreferences() {
         screen.value = screen.value.copy(
-            port = Prefs.port(this).toString(), bindHost = Prefs.bindHost(this), bearerInput = Prefs.bearer(this),
-            noAuth = Prefs.noAuth(this), allowLan = Prefs.allowLan(this), autoStart = Prefs.autoStart(this),
+            port = Prefs.port(this).toString(), bindHost = Prefs.mcpBindHost(this), bearerInput = Prefs.bearer(this),
+            noAuth = Prefs.noAuth(this), allowLan = Prefs.allowLan(this) && !Prefs.noAuth(this), autoStart = Prefs.autoStart(this),
             mcpUrl = mcpUrl(), bearer = if (Prefs.noAuth(this)) "免鉴权（无需 Bearer）" else Prefs.bearer(this),
             tools = MIJIA_TOOLS.associate { it.id to Prefs.toolEnabled(this, it.id) },
+            hideRecents = Prefs.hideRecents(this),
             accessibilityEnabled = MijiaKeepAliveService.isEnabled(this)
         )
     }
@@ -180,7 +208,7 @@ class MiuixActivity : ComponentActivity() {
     private fun refreshStatus() {
         Thread {
             val body = try { Net.request("GET", controlUrl("/status"), null, null, 6000, null) } catch (_: Exception) { null }
-            main.post {
+            onMain {
                 val old = screen.value
                 val accessibility = MijiaKeepAliveService.isEnabled(this)
                 if (body == null) patch { copy(serviceRunning = false, serviceDetail = "点「启动」拉起服务", accountSummary = "账号 · —", assistantSummary = "助手 · —", mcpUrl = mcpUrl(), bearer = if (Prefs.noAuth(this@MiuixActivity)) "免鉴权（无需 Bearer）" else Prefs.bearer(this@MiuixActivity), accessibilityEnabled = accessibility) }
@@ -190,7 +218,7 @@ class MiuixActivity : ComponentActivity() {
                     val userId = session?.optString("userId", "") ?: ""
                     val region = session?.optString("region", "cn") ?: "cn"
                     val assistantState = assistantLabel(assistant?.optString("state", "?") ?: "—")
-                    val mode = Deployer.mode(); val bind = manager?.optString("bind", "?") ?: "?"
+                    val mode = Deployer.mode(this); val bind = manager?.optString("bind", "?") ?: "?"
                     patch {
                         copy(serviceRunning = true, serviceDetail = bind + if (mode.isEmpty()) "" else " · ${if (mode == "root") "root" else "App"} 身份",
                             loggedIn = loggedIn, userId = userId, region = region,
@@ -201,7 +229,14 @@ class MiuixActivity : ComponentActivity() {
                             loginAttempt = if (loggedIn) "" else loginAttempt)
                     }
                     if (loggedIn && old.loginAttempt.isNotEmpty()) { main.removeCallbacks(qrTick); main.removeCallbacks(pollLoop); toast("登录成功") }
-                } catch (_: Exception) { patch { copy(serviceRunning = true) } }
+                } catch (e: Exception) {
+                    patch {
+                        copy(
+                            serviceRunning = false,
+                            serviceDetail = "状态响应无效：${e.message ?: "无法解析"}"
+                        )
+                    }
+                }
             }
         }.start()
     }
@@ -219,11 +254,11 @@ class MiuixActivity : ComponentActivity() {
                 val attempt = obj.optString("attemptId"); val expires = obj.optLong("expiresAt", 0); val rawData = obj.optString("qrDataUrl")
                 val bytes = Base64.decode(rawData.substringAfter(',', rawData), Base64.DEFAULT)
                 val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                main.post {
+                onMain {
                     patch { copy(qr = bitmap, loginAttempt = attempt, expiresAt = expires, qrInfo = "等待扫码…", qrLoading = false) }
                     main.removeCallbacks(qrTick); main.post(qrTick); main.removeCallbacks(pollLoop); main.postDelayed(pollLoop, 1200)
                 }
-            } catch (e: Exception) { main.post { patch { copy(qrLoading = false, qrInfo = "获取失败：${e.message}") } } }
+            } catch (e: Exception) { onMain { patch { copy(qrLoading = false, qrInfo = "获取失败：${e.message}") } } }
         }.start()
     }
 
@@ -233,9 +268,9 @@ class MiuixActivity : ComponentActivity() {
         pollInFlight = true
         Thread {
             val body = try { Net.request("POST", controlUrl("/login/poll"), JSONObject().put("attemptId", attempt).toString(), null, 25000, null) } catch (_: Exception) { null }
-            main.post {
+            onMain {
                 pollInFlight = false
-                if (body == null) { if (resumed && screen.value.loginAttempt.isNotEmpty()) main.postDelayed(pollLoop, 3000); return@post }
+                if (body == null) { if (resumed && screen.value.loginAttempt.isNotEmpty()) main.postDelayed(pollLoop, 3000); return@onMain }
                 try {
                     val obj = JSONObject(Net.payload(body))
                     when (obj.optString("status")) {
@@ -259,7 +294,7 @@ class MiuixActivity : ComponentActivity() {
                 val obj = JSONObject(Net.payload(Net.request("POST", controlUrl("/logout"), "{}", null, 20000, null)))
                 if (obj.optString("error").isNotEmpty()) "退出失败：${obj.optString("error")} ${obj.optString("message")}" else "已退出登录"
             } catch (e: Exception) { "退出失败：${e.message}" }
-            main.post { toast(msg); refreshStatus(); if (thenLogin && msg.startsWith("已退出")) main.postDelayed({ requestQr() }, 600) }
+            onMain { toast(msg); refreshStatus(); if (thenLogin && msg.startsWith("已退出")) main.postDelayed({ requestQr() }, 600) }
         }.start()
     }
 
@@ -294,60 +329,55 @@ class MiuixActivity : ComponentActivity() {
         return if (Prefs.noAuth(this)) "{\n  \"mcpServers\": {\n    \"mijia\": {\n      \"type\": \"streamable-http\",\n      \"url\": \"$url\"\n    }\n  }\n}"
         else "{\n  \"mcpServers\": {\n    \"mijia\": {\n      \"type\": \"streamable-http\",\n      \"url\": \"$url\",\n      \"headers\": { \"Authorization\": \"Bearer ${Prefs.bearer(this)}\" }\n    }\n  }\n}"
     }
-    private fun mcpHeaders(sessionId: String? = null): HashMap<String, String> = HashMap<String, String>().apply {
-        if (!Prefs.noAuth(this@MiuixActivity)) put("Authorization", "Bearer ${Prefs.bearer(this@MiuixActivity)}")
-        put("Accept", "application/json, text/event-stream"); put("Content-Type", "application/json"); if (sessionId != null) put("mcp-session-id", sessionId)
-    }
-    private fun mcpSession(): String? {
-        val init = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"android-app\",\"version\":\"1.1\"}}}"
-        val sid = arrayOfNulls<String>(1); val raw = Net.request("POST", mcpUrl(), init, mcpHeaders(), 15000, sid)
-        if (Net.payload(raw).isEmpty()) throw IOException("握手无响应"); return sid[0]
-    }
-    private fun mcpToolsCall(sessionId: String?, tool: String, args: String): JSONObject {
-        val body = "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"$tool\",\"arguments\":$args}}"
-        val raw = Net.request("POST", mcpUrl(), body, mcpHeaders(sessionId), 60000, null)
-        return Net.payload(raw).takeIf { it.isNotEmpty() }?.let { JSONObject(it) } ?: JSONObject()
-    }
     private fun selfTest() {
         setBusy("自检中…")
         Thread {
             val result = StringBuilder()
             try {
-                val sid = arrayOfNulls<String>(1)
-                val init = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"android-app\",\"version\":\"1.1\"}}}"
-                val response = JSONObject(Net.payload(Net.request("POST", mcpUrl(), init, mcpHeaders(), 15000, sid))).optJSONObject("result")
-                result.append("握手：成功"); response?.optJSONObject("serverInfo")?.let { result.append("（${it.optString("name")} ${it.optString("version")}）") }
-                val toolsRaw = Net.request("POST", mcpUrl(), "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}", mcpHeaders(sid[0]), 15000, null)
-                val tools = JSONObject(Net.payload(toolsRaw)).optJSONObject("result")?.optJSONArray("tools")
-                result.append("\n工具：${tools?.length() ?: 0} 个"); tools?.let { arr -> for (i in 0 until arr.length()) result.append("\n· ${arr.getJSONObject(i).optString("name")}") }
-            } catch (e: Exception) { result.append("自检失败：${e.message}") }
-            main.post { setBusy(""); showDialog("MCP 自检", result.toString()) }
-        }.start()
-    }
-    private fun listDevices() {
-        setBusy("正在拉取设备清单…")
-        Thread {
-            val result = try {
-                val response = mcpToolsCall(mcpSession(), "miot_list_devices", "{}"); val error = response.optJSONObject("error")
-                if (error != null) "调用失败：${error.optString("message")}" else {
-                    val content = response.optJSONObject("result")?.optJSONArray("content")
-                    val text = if (content == null || content.length() == 0) "无内容返回：$response" else content.getJSONObject(0).optString("text")
-                    if (text.length > 5000) text.take(5000) + "\n…" else text
+                val client = McpClient(this)
+                val init = client.initialize()
+                result.append("握手：成功")
+                init.optJSONObject("serverInfo")?.let {
+                    result.append("（${it.optString("name")} ${it.optString("version")}）")
                 }
-            } catch (e: Exception) { "失败：${e.message}\n（若提示未登录，请先完成扫码登录）" }
-            main.post { setBusy(""); showDialog("设备清单", result) }
+                val tools = client.listTools()
+                result.append("\n工具：${tools.length()} 个")
+                for (i in 0 until tools.length()) {
+                    result.append("\n· ${tools.getJSONObject(i).optString("name")}")
+                }
+            } catch (e: Exception) { result.append("自检失败：${e.message}") }
+            onMain { setBusy(""); showDialog("MCP 自检", result.toString()) }
         }.start()
     }
 
     private fun saveSettings() {
         val current = screen.value
-        val port = current.port.trim().toIntOrNull()?.takeIf { it in 1024..65535 }
-        if (port == null) { toast("端口需在 1024-65535 之间"); return }
-        val host = current.bindHost.trim().ifEmpty { "0.0.0.0" }
-        val bearer = current.bearerInput.trim().ifEmpty { if (current.noAuth) Prefs.bearer(this) else "" }
-        if (bearer.isEmpty()) { toast("Bearer 不能为空"); return }
-        Prefs.save(this, port, host, bearer, current.allowLan, current.noAuth); Prefs.setAutoStart(this, current.autoStart)
-        toast("已保存，正在重启服务"); MijiaService.start(this); loadPreferences(); scheduleRefresh(1600)
+        val config = try {
+            ServiceConfigValidator.validate(
+                portText = current.port,
+                bindHostText = current.bindHost,
+                bearerText = current.bearerInput,
+                allowLan = current.allowLan,
+                noAuth = current.noAuth,
+                storedBearer = Prefs.bearer(this)
+            )
+        } catch (e: ServiceConfigException) {
+            toast(e.message ?: "配置无效")
+            return
+        }
+        Prefs.save(
+            this,
+            config.port,
+            config.bindHost,
+            config.bearer,
+            config.allowLan,
+            config.noAuth
+        )
+        Prefs.setAutoStart(this, current.autoStart)
+        toast("已保存，正在重启服务")
+        MijiaService.restart(this)
+        loadPreferences()
+        scheduleRefresh(1600)
     }
     private fun applyToolPreset(allEnabled: Boolean) {
         for (tool in MIJIA_TOOLS) {
@@ -377,15 +407,45 @@ class MiuixActivity : ComponentActivity() {
                 val script = "cmd deviceidle whitelist +$packageName; cmd appops set $packageName RUN_IN_BACKGROUND allow; cmd appops set $packageName RUN_ANY_IN_BACKGROUND allow; echo DONE"
                 val process = ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
                 val text = process.inputStream.bufferedReader().use { it.readText() }; val code = process.waitFor()
+                if (text.contains("DONE")) Prefs.setRootEnabled(this, true)
                 text + "\nexit=$code" + if (text.contains("DONE")) "" else "\n没有拿到 root：请在超级用户管理器中授权后重试。"
             } catch (e: Exception) { "失败：${e.message}" }
-            main.post { setBusy(""); showDialog("保活设置结果", output); refreshStatus() }
+            onMain { setBusy(""); showDialog("保活设置结果", output); refreshStatus() }
         }.start()
     }
+    private fun applyRecentsVisibility() {
+        try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+            val hidden = Prefs.hideRecents(this)
+            for (task in am.appTasks) {
+                try { task.setExcludeFromRecents(hidden) } catch (_: Exception) { }
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun toggleHideRecents() {
+        val next = !Prefs.hideRecents(this)
+        Prefs.setHideRecents(this, next)
+        applyRecentsVisibility()
+        patch { copy(hideRecents = next) }
+        toast(if (next) "已隐藏后台卡片，可从桌面图标打开本应用取消" else "已显示后台卡片")
+    }
+
     private fun showDialog(title: String, message: String, positive: String = "关闭", action: (() -> Unit)? = null) { patch { copy(dialogTitle = title, dialogMessage = message, dialogPositive = positive, dialogAction = action) } }
     private fun dismissDialog() { patch { copy(dialogTitle = "", dialogMessage = "", dialogPositive = "", dialogAction = null) } }
     private fun setBusy(value: String) { patch { copy(busy = value) } }
-    private fun scheduleRefresh(delay: Long) { main.postDelayed({ refreshStatus() }, delay) }
+    private fun scheduleRefresh(delay: Long) {
+        if (!destroyed) main.postDelayed({ if (!destroyed) refreshStatus() }, delay)
+    }
     private fun toast(message: String) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show() }
-    private fun copy(label: String, value: String) { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, value)); toast("已复制：$label") }
+    private fun copy(label: String, value: String, sensitive: Boolean = false) {
+        val clip = ClipData.newPlainText(label, value)
+        if (sensitive && Build.VERSION.SDK_INT >= 33) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
+        toast("已复制：$label")
+    }
 }
