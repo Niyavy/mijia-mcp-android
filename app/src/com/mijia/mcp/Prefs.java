@@ -5,9 +5,12 @@ import android.content.SharedPreferences;
 
 import java.util.UUID;
 
-/** 运行配置（端口 / Bearer / 局域网 / 自启动）。 */
+/** 运行配置（端口、Bearer、局域网、自启和运行偏好）。 */
 public final class Prefs {
     private static final String FILE = "mijia_cfg";
+    public static final int DEFAULT_PORT = 8765;
+    public static final int MIN_PORT = 1024;
+    public static final int MAX_PORT = 65534;
 
     private Prefs() {
     }
@@ -17,7 +20,8 @@ public final class Prefs {
     }
 
     public static int port(Context c) {
-        return sp(c).getInt("port", 8765);
+        int value = sp(c).getInt("port", DEFAULT_PORT);
+        return value >= MIN_PORT && value <= MAX_PORT ? value : DEFAULT_PORT;
     }
 
     public static int controlPort(Context c) {
@@ -25,29 +29,43 @@ public final class Prefs {
     }
 
     public static String bindHost(Context c) {
-        String v = sp(c).getString("bind", "0.0.0.0");
-        return v == null || v.trim().isEmpty() ? "0.0.0.0" : v.trim();
+        String value = sp(c).getString("bind", "127.0.0.1");
+        return value == null || value.trim().isEmpty() ? "127.0.0.1" : value.trim();
     }
 
     public static String mcpBindHost(Context c) {
-        return allowLan(c) ? bindHost(c) : "127.0.0.1";
+        return allowLan(c) && !noAuth(c) ? bindHost(c) : "127.0.0.1";
     }
 
     public static boolean allowLan(Context c) {
-        return sp(c).getBoolean("allow_lan", true);
+        return sp(c).getBoolean("allow_lan", false);
     }
 
     /**
-     * Bearer 首次访问时生成并持久化，长度 24。
+     * Bearer 首次访问时生成并持久化。
      * 即使开启免鉴权模式也保留内部密钥，便于随时切回鉴权模式。
      */
     public static String bearer(Context c) {
         String v = sp(c).getString("bearer", null);
         if (v == null || v.trim().isEmpty()) {
-            v = UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+            v = newBearer();
             sp(c).edit().putString("bearer", v).apply();
         }
         return v;
+    }
+
+    public static String newBearer() {
+        return (UUID.randomUUID().toString() + UUID.randomUUID().toString()).replace("-", "");
+    }
+
+    /** 本机控制 API 的进程级令牌，不通过命令行或环境变量传给原生进程。 */
+    public static String controlToken(Context c) {
+        String value = sp(c).getString("control_token", null);
+        if (value == null || value.trim().isEmpty()) {
+            value = newBearer();
+            sp(c).edit().putString("control_token", value).apply();
+        }
+        return value;
     }
 
     /** 免鉴权模式：MCP 端点不再校验 Authorization 头。 */
@@ -61,11 +79,12 @@ public final class Prefs {
 
     public static void save(Context c, int port, String host, String bearer, boolean allowLan,
                             boolean noAuth) {
+        boolean effectiveLan = allowLan && !noAuth;
         sp(c).edit()
                 .putInt("port", port)
-                .putString("bind", host)
+                .putString("bind", effectiveLan ? host : "127.0.0.1")
                 .putString("bearer", bearer)
-                .putBoolean("allow_lan", allowLan)
+                .putBoolean("allow_lan", effectiveLan)
                 .putBoolean("no_auth", noAuth)
                 .apply();
     }
@@ -78,6 +97,14 @@ public final class Prefs {
         sp(c).edit().putBoolean("autostart", v).apply();
     }
 
+    public static boolean rootEnabled(Context c) {
+        return sp(c).getBoolean("root_enabled", false);
+    }
+
+    public static void setRootEnabled(Context c, boolean value) {
+        sp(c).edit().putBoolean("root_enabled", value).apply();
+    }
+
     /**
      * 用户是否希望服务保持运行：点「停止」后置 false，
      * 避免进程重启、自启或保活看护把已手动停止的服务又拉起来。
@@ -88,6 +115,15 @@ public final class Prefs {
 
     public static void setServiceWanted(Context c, boolean v) {
         sp(c).edit().putBoolean("service_wanted", v).apply();
+    }
+
+    /** 是否从最近任务（后台卡片）中隐藏本应用，避免误划掉后台导致服务中断。 */
+    public static boolean hideRecents(Context c) {
+        return sp(c).getBoolean("hide_recents", false);
+    }
+
+    public static void setHideRecents(Context c, boolean v) {
+        sp(c).edit().putBoolean("hide_recents", v).apply();
     }
 
     /** MCP 工具开关：保存被停用的工具名，空集合表示九个工具全部启用。 */
