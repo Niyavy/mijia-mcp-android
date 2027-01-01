@@ -47,14 +47,45 @@ internal object ServiceConfigValidator {
     }
 
     fun normalizeBindHost(raw: String): String? {
-        val ipv4 = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
-            .matchEntire(raw)
-        if (ipv4 != null) {
-            val valid = ipv4.groupValues.drop(1).all { part ->
-                part.toIntOrNull()?.let { it in 0..255 } == true
-            }
-            return raw.takeIf { valid }
+        if (isValidIpv4(raw)) {
+            return raw
         }
-        return raw.takeIf { it.contains(':') }
+        if (!raw.contains(':') || raw.contains('[') || raw.contains(']') ||
+            !Regex("^[0-9a-fA-F:.]+$").matches(raw)) {
+            return null
+        }
+        val halves = raw.split("::")
+        if (halves.size > 2) {
+            return null
+        }
+        val parts = halves.flatMap { it.split(':').filter { it.isNotEmpty() } }
+        var groups = 0
+        for (part in parts) {
+            if (part.contains('.')) {
+                if (!isValidIpv4(part)) {
+                    return null
+                }
+                groups += 2
+            } else {
+                if (part.length > 4 || !Regex("^[0-9a-fA-F]+$").matches(part)) {
+                    return null
+                }
+                groups += 1
+            }
+        }
+        return when (halves.size) {
+            1 -> raw.takeIf { groups == 8 }
+            2 -> raw.takeIf { groups <= 7 }
+            else -> null
+        }
+    }
+
+    private fun isValidIpv4(raw: String): Boolean {
+        val match = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
+            .matchEntire(raw) ?: return false
+        return match.groupValues.drop(1).all { part ->
+            val octet = part.toIntOrNull() ?: return@all false
+            octet in 0..255 && (part.length == 1 || !part.startsWith("0"))
+        }
     }
 }
