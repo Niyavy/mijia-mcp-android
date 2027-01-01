@@ -1,0 +1,23 @@
+name: Export Failed Build Log
+on:
+  push:
+    branches: [master]
+    paths: ['.github/workflows/diag.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Export failed logs to public release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          RUN_ID=53134930964
+          gh run view "$RUN_ID" --log-failed > failed-build.log || true
+          wc -l failed-build.log
+          tail -80 failed-build.log
+          gh release upload v1.0.16 failed-build.log --clobber
