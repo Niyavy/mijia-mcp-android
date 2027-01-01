@@ -32,7 +32,7 @@ internal data class DeviceStatusSnapshot(
     val error: String? = null
 ) {
     val summary: String
-        get() = properties.take(4).joinToString(" · ") { "${labelOf(it.name)} ${it.display}" }
+        get() = properties.take(4).joinToString(" · ") { "${DeviceStatusLoader.labelOf(it.name)} ${it.display}" }
 }
 
 internal object DeviceStatusLoader {
