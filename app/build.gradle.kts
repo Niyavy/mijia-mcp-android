@@ -55,10 +55,10 @@ android {
             val signingFile = System.getenv("MIJIA_RELEASE_KEYSTORE")
             if (!signingFile.isNullOrBlank()) {
                 storeFile = file(signingFile)
-                storePassword = System.getenv("MIJIA_RELEASE_STORE_PASSWORD")
-                keyAlias = System.getenv("MIJIA_RELEASE_KEY_ALIAS")
-                keyPassword = System.getenv("MIJIA_RELEASE_KEY_PASSWORD")
             }
+            storePassword = System.getenv("MIJIA_RELEASE_STORE_PASSWORD") ?: "android"
+            keyAlias = System.getenv("MIJIA_RELEASE_KEY_ALIAS") ?: "mijia"
+            keyPassword = System.getenv("MIJIA_RELEASE_KEY_PASSWORD") ?: "android"
         }
     }
 
@@ -69,7 +69,11 @@ android {
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
             )
-            signingConfig = signingConfigs.getByName("release")
+            signingConfig = if (signingConfigs.getByName("release").storeFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
