@@ -82,6 +82,14 @@ internal data class MiuixUiState(
     val dialogMessage: String = "",
     val dialogPositive: String = "",
     val dialogAction: (() -> Unit)? = null,
+    val appVersion: String = "",
+    val checkingUpdate: Boolean = false,
+    val updateInfo: String = "",
+    val updateAvailable: Boolean = false,
+    val latestVersion: String = "",
+    val updateApkUrl: String = "",
+    val updateTag: String = "",
+    val updatePageUrl: String = "",
     val busy: String = ""
 )
 
@@ -151,7 +159,12 @@ class MiuixActivity : ComponentActivity() {
                         onAskBattery = { askBattery() }, onAutostart = { openAutostart() }, onRootKeepAlive = { applyRootKeepAlive() },
                         onAccessibility = { openAccessibility() }, onToggleHideRecents = { toggleHideRecents() },
                         onShowLog = { startActivity(Intent(host, LogActivity::class.java)) },
-                        onDismissDialog = { dismissDialog() }, onConfirmDialog = { screen.value.dialogAction?.invoke(); dismissDialog() }
+                        onDismissDialog = { dismissDialog() }, onConfirmDialog = { screen.value.dialogAction?.invoke(); dismissDialog() },
+                        onOpenRepo = { UpdateChecker.openUrl(host, UpdateChecker.REPO_URL) },
+                        onCopyRepo = { copy("仓库地址", UpdateChecker.REPO_URL) },
+                        onCheckUpdate = { checkUpdate() },
+                        onDownloadUpdate = { downloadUpdate() },
+                        onOpenRelease = { UpdateChecker.openUrl(host, screen.value.updatePageUrl.ifBlank { UpdateChecker.REPO_URL + "/releases/latest" }) }
                     )
                 }
             }
@@ -200,7 +213,8 @@ class MiuixActivity : ComponentActivity() {
             mcpUrl = mcpUrl(), bearer = if (Prefs.noAuth(this)) "免鉴权（无需 Bearer）" else Prefs.bearer(this),
             tools = MIJIA_TOOLS.associate { it.id to Prefs.toolEnabled(this, it.id) },
             hideRecents = Prefs.hideRecents(this),
-            accessibilityEnabled = MijiaKeepAliveService.isEnabled(this)
+            accessibilityEnabled = MijiaKeepAliveService.isEnabled(this),
+            appVersion = BuildConfig.VERSION_NAME
         )
     }
     private fun controlUrl(path: String) = "http://127.0.0.1:${Prefs.controlPort(this)}$path"
@@ -429,6 +443,51 @@ class MiuixActivity : ComponentActivity() {
         applyRecentsVisibility()
         patch { copy(hideRecents = next) }
         toast(if (next) "已隐藏后台卡片，可从桌面图标打开本应用取消" else "已显示后台卡片")
+    }
+
+    private fun checkUpdate() {
+        if (screen.value.checkingUpdate) return
+        patch { copy(checkingUpdate = true, updateInfo = "正在查询 GitHub 最新 release…", updateAvailable = false) }
+        Thread {
+            try {
+                val release = UpdateChecker.fetchLatest()
+                val newer = UpdateChecker.isNewer(release.version, BuildConfig.VERSION_NAME)
+                onMain {
+                    val summary = if (newer) {
+                        val date = if (release.publishedAt.isNotBlank()) " · 发布于 ${release.publishedAt}" else ""
+                        val notes = release.notes.take(180).replace("\n\n", "\n")
+                        "发现新版本 ${release.tag}（当前 ${BuildConfig.VERSION_NAME}）$date" + if (notes.isNotBlank()) "\n$notes" else ""
+                    } else {
+                        "当前版本 ${BuildConfig.VERSION_NAME} 已是最新（GitHub 最新：${release.tag}）"
+                    }
+                    patch {
+                        copy(
+                            checkingUpdate = false,
+                            updateInfo = summary,
+                            updateAvailable = newer,
+                            latestVersion = release.version,
+                            updateApkUrl = release.apkUrl,
+                            updateTag = release.tag,
+                            updatePageUrl = release.pageUrl
+                        )
+                    }
+                    if (newer && release.apkUrl.isBlank()) toast("最新版本未附带 APK，可点击「查看 release」手动下载")
+                }
+            } catch (e: Exception) {
+                onMain { patch { copy(checkingUpdate = false, updateInfo = "检查更新失败：${e.message ?: "网络不可用"}") } }
+            }
+        }.start()
+    }
+
+    private fun downloadUpdate() {
+        val state = screen.value
+        if (state.updateApkUrl.isBlank()) return
+        try {
+            UpdateChecker.downloadApk(this, state.updateApkUrl, state.updateTag.ifBlank { "v${state.latestVersion}" })
+            toast("已开始下载 ${state.updateTag} 安装包，完成后点击通知安装")
+        } catch (e: Exception) {
+            toast("下载失败：${e.message ?: "未知错误"}")
+        }
     }
 
     private fun showDialog(title: String, message: String, positive: String = "关闭", action: (() -> Unit)? = null) { patch { copy(dialogTitle = title, dialogMessage = message, dialogPositive = positive, dialogAction = action) } }
