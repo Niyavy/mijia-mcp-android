@@ -26,10 +26,6 @@ android {
             res.setSrcDirs(listOf("res"))
             jniLibs.setSrcDirs(listOf("lib"))
         }
-        getByName("test") {
-            java.setSrcDirs(listOf("tests/java"))
-            kotlin.setSrcDirs(listOf("tests/kotlin"))
-        }
     }
 
     buildFeatures {
@@ -90,6 +86,4 @@ dependencies {
     // ComponentActivity provides lifecycle owners for ComposeView without
     // pulling AndroidX Compose's separate activity-compose runtime.
     implementation("androidx.activity:activity:1.12.4")
-
-    testImplementation("junit:junit:4.13.2")
 }

@@ -23,7 +23,7 @@ internal data class DeviceListUiState(
     val query: String = "",
     val filter: DeviceFilter = DeviceFilter.All,
     val statuses: Map<String, DeviceStatusSnapshot> = emptyMap(),
-    val statusUpdatedAtMs: Long = 0L
+    val statusError: String? = null
 )
 
 class DeviceListActivity : ComponentActivity() {
@@ -77,6 +77,7 @@ class DeviceListActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         active = true
+        if (screen.value.snapshot != null) refreshStatuses()
         main.postDelayed(statusRefreshRunnable, STATUS_REFRESH_INTERVAL_MS)
     }
 
@@ -149,22 +150,32 @@ class DeviceListActivity : ComponentActivity() {
     private fun refreshStatuses() {
         val snapshot = screen.value.snapshot ?: return
         val devices = snapshot.devices.filter {
-            it.online && it.did.isNotBlank() && it.homeId.isNotBlank()
+            it.did.isNotBlank() && it.homeId.isNotBlank()
         }
         if (devices.isEmpty()) return
         val generation = ++statusGeneration
         val app = this
         Thread {
             try {
-                val fresh = DeviceStatusLoader.load(app, devices)
+                val result = DeviceStatusLoader.loadWithDiagnostics(app, devices)
                 onMain {
                     if (generation != statusGeneration || !active) return@onMain
-                    patch { copy(statuses = DeviceStatusLoader.mergeStale(statuses, fresh), statusUpdatedAtMs = System.currentTimeMillis()) }
+                    patch {
+                        copy(
+                            statuses = DeviceStatusLoader.mergeStale(statuses, result.statuses),
+                            statusError = result.errors.joinToString("；").takeIf { it.isNotBlank() }
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 onMain {
                     if (generation != statusGeneration || !active) return@onMain
-                    patch { copy(statuses = DeviceStatusLoader.mergeStale(statuses, emptyMap()), statusUpdatedAtMs = System.currentTimeMillis()) }
+                    patch {
+                        copy(
+                            statuses = DeviceStatusLoader.mergeStale(statuses, emptyMap()),
+                            statusError = friendlyError(e).replace('\n', ' ').take(200)
+                        )
+                    }
                 }
             }
         }.start()

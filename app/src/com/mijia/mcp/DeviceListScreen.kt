@@ -74,7 +74,7 @@ internal fun DeviceListScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item(key = "summary") {
-                        DeviceSummaryCard(snapshot, state.loading, state.progress, state.error)
+                        DeviceSummaryCard(snapshot, state.loading, state.progress, state.error, state.statusError)
                     }
                     item(key = "search") {
                         DeviceSearchCard(state.query, state.filter, snapshot, onQueryChange, onFilterChange)
