@@ -207,7 +207,7 @@ internal object DeviceStatusLoader {
         previous: Map<String, DeviceStatusSnapshot>,
         fresh: Map<String, DeviceStatusSnapshot>
     ): Map<String, DeviceStatusSnapshot> {
-        val merged = HashMap(previous)
+        val merged = HashMap(fresh)
         for ((did, snapshot) in fresh) merged[did] = snapshot
         for ((did, old) in previous) {
             if (merged.containsKey(did)) continue
