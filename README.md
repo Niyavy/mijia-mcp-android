@@ -7,7 +7,7 @@
 | 项 | 值 |
 | --- | --- |
 | 包名 | `com.mijia.mcp` |
-| 版本 | 1.0.7（versionCode 7） |
+| 版本 | 1.0.16（versionCode 16） |
 | ABI | arm64-v8a |
 | 最低系统 | Android 8.0（API 26） |
 | UI | Kotlin + Compose + Miuix 0.9.4，主题跟随系统深浅色 |
@@ -23,13 +23,13 @@
 
 ## 架构
 
-前台页面改为 Kotlin + Compose，直接使用 Miuix 0.9.4。Java `Prefs`、HTTP 控制层、服务管理、保活服务及原生 Rust headless 程序保留；旧 `MainActivity` 作为启动兼容跳板。Rust 可执行文件仍打包为 `lib/arm64-v8a/libmijiaexec.so`，由原有 Deployer 启动。
+前台页面使用 Kotlin + Compose 和 Miuix 0.9.4。配置、进程管理和系统服务由 Android 层负责，米家业务和 MCP 核心来自固定版本的上游 Rust 程序。原生可执行文件打包为 `lib/arm64-v8a/libmijiaexec.so`，由 `Deployer` 统一启动、停止和重启。
 
 ## 安装与接入
 
-从 [GitHub Releases](https://github.com/Niyavy/mijia-mcp-android/releases) 下载 APK，扫码登录后，在 MCP 接入卡复制 URL、Bearer 或配置。建议仅在可信局域网开启免鉴权。
+从 [GitHub Releases](https://github.com/Niyavy/mijia-mcp-android/releases) 下载 APK，扫码登录后，在 MCP 接入卡复制 URL、Bearer 或配置。服务默认只监听本机回环地址。开启局域网访问时必须保留 Bearer 鉴权，HTTP 接入应限制在可信网络内。
 
-CI APK 使用 `CN=Mijia CI` 调试证书；与旧版本证书不同导致无法覆盖安装时，需卸载旧版、重新安装并扫码登录。
+正式版本通过仓库 Secrets 中固定的发布证书签名。若旧安装使用了不同的临时证书，首次切换需要卸载并重新扫码登录。
 
 ## 构建
 
@@ -37,11 +37,11 @@ CI APK 使用 `CN=Mijia CI` 调试证书；与旧版本证书不同导致无法�
 
 ```bash
 mkdir -p app/lib/arm64-v8a
-cp upstream/src-tauri/target/aarch64-linux-android/release/mijia-headless app/lib/arm64-v8a/libmijiaexec.so
+cp native/src-tauri/target/aarch64-linux-android/release/mijia-headless app/lib/arm64-v8a/libmijiaexec.so
 ./gradlew :app:assembleRelease
 ```
 
-产物：`app/build/outputs/apk/release/app-release.apk`。完整说明见 [docs/BUILD.md](docs/BUILD.md)。GitHub Actions 会编译 native binary、Gradle 打包签名、上传 artifact 并发布版本化 Release。
+产物：`app/build/outputs/apk/release/app-release.apk`。完整说明见 [docs/BUILD.md](docs/BUILD.md)。GitHub Actions 在普通提交上构建调试 APK，在 `v*` 标签上使用固定证书构建并发布 Release。
 
 ## 许可
 

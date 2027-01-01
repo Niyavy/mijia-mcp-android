@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val appVersionCode = providers.gradleProperty("MIJIA_VERSION_CODE").get().toInt()
+val appVersionName = providers.gradleProperty("MIJIA_VERSION_NAME").get()
+
 android {
     namespace = "com.mijia.mcp"
     compileSdk = 37
@@ -11,8 +14,8 @@ android {
         applicationId = "com.mijia.mcp"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.10"
+        versionCode = appVersionCode
+        versionName = appVersionName
     }
 
     sourceSets {
@@ -22,6 +25,10 @@ android {
             kotlin.setSrcDirs(listOf("src"))
             res.setSrcDirs(listOf("res"))
             jniLibs.setSrcDirs(listOf("lib"))
+        }
+        getByName("test") {
+            java.setSrcDirs(listOf("tests/java"))
+            kotlin.setSrcDirs(listOf("tests/kotlin"))
         }
     }
 
@@ -48,10 +55,10 @@ android {
             val signingFile = System.getenv("MIJIA_RELEASE_KEYSTORE")
             if (!signingFile.isNullOrBlank()) {
                 storeFile = file(signingFile)
+                storePassword = System.getenv("MIJIA_RELEASE_STORE_PASSWORD")
+                keyAlias = System.getenv("MIJIA_RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("MIJIA_RELEASE_KEY_PASSWORD")
             }
-            storePassword = System.getenv("MIJIA_RELEASE_STORE_PASSWORD") ?: "android"
-            keyAlias = System.getenv("MIJIA_RELEASE_KEY_ALIAS") ?: "mijia"
-            keyPassword = System.getenv("MIJIA_RELEASE_KEY_PASSWORD") ?: "android"
         }
     }
 
@@ -75,4 +82,6 @@ dependencies {
     // ComponentActivity provides lifecycle owners for ComposeView without
     // pulling AndroidX Compose's separate activity-compose runtime.
     implementation("androidx.activity:activity:1.12.4")
+
+    testImplementation("junit:junit:4.13.2")
 }

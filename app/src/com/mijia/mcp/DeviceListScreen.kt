@@ -22,22 +22,6 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-internal sealed class DeviceListRow {
-    abstract val key: String
-
-    data class HomeHeader(val homeName: String, val count: Int) : DeviceListRow() {
-        override val key: String = "home:$homeName"
-    }
-
-    data class RoomHeader(val homeName: String, val roomName: String, val count: Int) : DeviceListRow() {
-        override val key: String = "room:$homeName|$roomName"
-    }
-
-    data class Device(val device: DeviceEntry) : DeviceListRow() {
-        override val key: String = "device:${device.key}"
-    }
-}
-
 @Composable
 internal fun DeviceListScreen(
     state: DeviceListUiState,
@@ -114,32 +98,4 @@ internal fun DeviceListScreen(
             }
         }
     }
-}
-
-private fun buildDeviceRows(
-    devices: List<DeviceEntry>,
-    query: String,
-    filter: DeviceFilter
-): List<DeviceListRow> {
-    val needle = query.trim().lowercase()
-    val filtered = devices.filter { device ->
-        val matchesFilter = when (filter) {
-            DeviceFilter.All -> true
-            DeviceFilter.Online -> device.online
-            DeviceFilter.Offline -> !device.online
-        }
-        val matchesQuery = needle.isEmpty() || listOf(
-            device.name, device.model, device.homeName, device.roomName, device.ownerName
-        ).any { it.lowercase().contains(needle) }
-        matchesFilter && matchesQuery
-    }
-    val rows = ArrayList<DeviceListRow>()
-    filtered.groupBy { it.homeName }.forEach { (home, homeDevices) ->
-        rows += DeviceListRow.HomeHeader(home, homeDevices.size)
-        homeDevices.groupBy { it.roomName }.forEach { (room, roomDevices) ->
-            rows += DeviceListRow.RoomHeader(home, room, roomDevices.size)
-            roomDevices.forEach { rows += DeviceListRow.Device(it) }
-        }
-    }
-    return rows
 }

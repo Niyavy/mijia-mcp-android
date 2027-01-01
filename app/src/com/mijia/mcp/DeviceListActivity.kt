@@ -28,6 +28,8 @@ class DeviceListActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val screen = mutableStateOf(DeviceListUiState())
     private var loadingInFlight = false
+    @Volatile
+    private var destroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +58,12 @@ class DeviceListActivity : ComponentActivity() {
         configureSystemBars()
     }
 
+    override fun onDestroy() {
+        destroyed = true
+        main.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
     private fun configureSystemBars() {
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val decor = window.decorView
@@ -76,6 +84,13 @@ class DeviceListActivity : ComponentActivity() {
         screen.value = screen.value.transform()
     }
 
+    private fun onMain(action: () -> Unit) {
+        if (destroyed) return
+        main.post {
+            if (!destroyed) action()
+        }
+    }
+
     private fun loadDevices() {
         if (loadingInFlight) return
         loadingInFlight = true
@@ -84,14 +99,14 @@ class DeviceListActivity : ComponentActivity() {
         Thread {
             try {
                 val snapshot = DeviceListLoader.load(app) { message ->
-                    main.post { patch { copy(progress = message) } }
+                    onMain { patch { copy(progress = message) } }
                 }
-                main.post {
+                onMain {
                     loadingInFlight = false
                     patch { copy(loading = false, snapshot = snapshot, error = null) }
                 }
             } catch (e: Exception) {
-                main.post {
+                onMain {
                     loadingInFlight = false
                     patch { copy(loading = false, error = friendlyError(e)) }
                 }

@@ -25,6 +25,8 @@ internal data class LogUiState(
 class LogActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val screen = mutableStateOf(LogUiState())
+    @Volatile
+    private var destroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,6 +58,12 @@ class LogActivity : ComponentActivity() {
         configureSystemBars()
     }
 
+    override fun onDestroy() {
+        destroyed = true
+        main.removeCallbacksAndMessages(null)
+        super.onDestroy()
+    }
+
     private fun configureSystemBars() {
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val decor = window.decorView
@@ -76,12 +84,19 @@ class LogActivity : ComponentActivity() {
         screen.value = screen.value.transform()
     }
 
+    private fun onMain(action: () -> Unit) {
+        if (destroyed) return
+        main.post {
+            if (!destroyed) action()
+        }
+    }
+
     private fun loadLogs() {
         patch { copy(loading = true) }
         Thread {
             val text = try { Deployer.readAllLogs(this) } catch (_: Exception) { "" }
             val summary = LogParser.parse(text)
-            main.post { patch { copy(loading = false, summary = summary) } }
+            onMain { patch { copy(loading = false, summary = summary) } }
         }.start()
     }
 
@@ -93,7 +108,7 @@ class LogActivity : ComponentActivity() {
             } catch (_: Exception) {
             }
             val summary = LogParser.parse(Deployer.readAllLogs(this))
-            main.post { patch { copy(confirmClear = false, summary = summary) } }
+            onMain { patch { copy(confirmClear = false, summary = summary) } }
         }.start()
     }
 }

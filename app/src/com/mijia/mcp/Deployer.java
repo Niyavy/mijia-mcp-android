@@ -3,23 +3,23 @@ package com.mijia.mcp;
 import android.content.Context;
 import android.util.Log;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
+import java.io.InputStreamReader;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
-
 /**
- * 管理原生 mijia-headless 进程。
+ * 管理打进 APK 的原生 mijia-headless 进程。
  *
- * 可执行文件以 lib/arm64-v8a/libmijiaexec.so 打进 APK，安装后位于
- * nativeLibraryDir —— 该目录下的文件允许被 App 直接 exec（不受 Android 10+
- * 对 App 数据目录的 W^X 限制），因此无需 root 即可运行。
- * 若设备已 root，直接 exec 失败时会自动回退到 su 方式启动。
+ * <p>所有启动、停止和重启都经过同一把锁。运行模式和 PID 写入应用私有目录，
+ * 这样应用进程重建后仍能用正确的权限停止上一次启动的原生进程。</p>
  */
 public final class Deployer {
     private static final String TAG = "MijiaDeployer";
@@ -38,12 +38,36 @@ public final class Deployer {
         return new File(c.getFilesDir(), "mijia-headless");
     }
 
-    static File logFile(Context c) {
+    private static File credentialsDir(Context c) {
+        return new File(dataDir(c), "credentials");
+    }
+
+    private static File logFile(Context c) {
         return new File(dataDir(c), "run.log");
     }
 
-    public static String mode() {
-        return mode;
+    private static File bearerFile(Context c) {
+        return new File(credentialsDir(c), "bearer");
+    }
+
+    private static File controlTokenFile(Context c) {
+        return new File(credentialsDir(c), "control-token");
+    }
+
+    private static File pidFile(Context c) {
+        return new File(dataDir(c), "runtime.pid");
+    }
+
+    private static File modeFile(Context c) {
+        return new File(dataDir(c), "runtime.mode");
+    }
+
+    public static String mode(Context c) {
+        if (!mode.isEmpty()) {
+            return mode;
+        }
+        String stored = readText(modeFile(c));
+        return stored == null ? "" : stored.trim();
     }
 
     static String binPath(Context c) {
@@ -51,87 +75,94 @@ public final class Deployer {
     }
 
     static boolean listening(int port) {
-        Socket s = new Socket();
+        Socket socket = new Socket();
         try {
-            s.connect(new InetSocketAddress("127.0.0.1", port), 1200);
+            socket.connect(new InetSocketAddress("127.0.0.1", port), 1200);
             return true;
         } catch (IOException e) {
             return false;
         } finally {
             try {
-                s.close();
+                socket.close();
             } catch (IOException ignored) {
             }
         }
     }
 
-    /**
-     * 服务是否可用。手机系统（HyperOS/MIUI）可能会冻结后台进程：被冻结时端口仍然
-     * 在监听、TCP 也能建连，只是没有响应。因此优先相信子进程句柄，其次才探测端口，
-     * 绝不能因为一次探测超时就把还在跑的服务杀掉。
-     */
     public static boolean alive(Context c) {
-        if (proc != null) {
-            try {
-                if (proc.isAlive()) {
-                    return true;
-                }
-            } catch (Throwable ignored) {
-            }
-            proc = null;
-        }
         return listening(Prefs.controlPort(c));
     }
 
     public static void start(Context c) {
         synchronized (LOCK) {
-            if (alive(c)) {
-                if (mode.isEmpty()) {
-                    mode = MODE_APP;
-                }
-                return;
-            }
-            // 端口还占着但句柄丢了：给它一点时间，避免误杀刚起来的实例。
-            if (waitPort(c, 2500)) {
-                if (mode.isEmpty()) {
-                    mode = MODE_APP;
-                }
-                return;
-            }
+            startLocked(c);
+        }
+    }
+
+    public static void restart(Context c) {
+        synchronized (LOCK) {
             stopLocked(c);
-
-            File dir = dataDir(c);
-            if (!dir.exists() && !dir.mkdirs()) {
+            if (alive(c)) {
                 mode = MODE_FAILED;
+                setRuntime(c, MODE_FAILED, -1);
+                logLine(c, "[deployer] restart failed: previous process is still listening");
                 return;
             }
-            rotateLog(c);
-            Map<String, String> env = buildEnv(c);
-            String bin = binPath(c);
-            File exe = new File(bin);
-            if (!exe.exists()) {
-                logLine(c, "[deployer] 缺少可执行文件: " + bin);
-                mode = MODE_FAILED;
+            startLocked(c);
+        }
+    }
+
+    private static void startLocked(Context c) {
+        if (alive(c)) {
+            return;
+        }
+        if (waitPort(c, 2500)) {
+            return;
+        }
+        stopLocked(c);
+
+        File dir = dataDir(c);
+        if (!dir.exists() && !dir.mkdirs()) {
+            mode = MODE_FAILED;
+            logLine(c, "[deployer] 无法创建数据目录: " + dir);
+            return;
+        }
+        try {
+            writePrivateFile(bearerFile(c), Prefs.bearer(c));
+            writePrivateFile(controlTokenFile(c), Prefs.controlToken(c));
+        } catch (IOException e) {
+            mode = MODE_FAILED;
+            logLine(c, "[deployer] 无法写入私有凭据: " + e);
+            return;
+        }
+
+        rotateLog(c);
+        Map<String, String> env = buildEnv(c);
+        String bin = binPath(c);
+        if (!new File(bin).exists()) {
+            mode = MODE_FAILED;
+            logLine(c, "[deployer] 缺少可执行文件: " + bin);
+            return;
+        }
+
+        try {
+            proc = launchAsApp(c, bin, env);
+            if (waitPort(c, 6000)) {
+                setRuntime(c, MODE_APP, readPid(c));
+                logLine(c, "[deployer] started as app uid");
                 return;
             }
+            logLine(c, "[deployer] app-uid start timed out");
+            destroyQuietly();
+        } catch (IOException e) {
+            logLine(c, "[deployer] app-uid exec failed: " + e);
+        }
 
-            try {
-                proc = launchAsApp(c, bin, env);
-                if (waitPort(c, 6000)) {
-                    mode = MODE_APP;
-                    logLine(c, "[deployer] started as app uid");
-                    return;
-                }
-                logLine(c, "[deployer] app-uid start timed out");
-                destroyQuietly();
-            } catch (IOException e) {
-                logLine(c, "[deployer] app-uid exec failed: " + e);
-            }
-
+        if (Prefs.rootEnabled(c)) {
             try {
                 proc = launchAsRoot(c, bin, env);
                 if (waitPort(c, 8000)) {
-                    mode = MODE_ROOT;
+                    setRuntime(c, MODE_ROOT, readPid(c));
                     logLine(c, "[deployer] started via su (root)");
                     return;
                 }
@@ -140,8 +171,11 @@ public final class Deployer {
             } catch (IOException e) {
                 logLine(c, "[deployer] su exec failed: " + e);
             }
-            mode = MODE_FAILED;
+        } else {
+            logLine(c, "[deployer] app-uid launch failed; root fallback is disabled");
         }
+        mode = MODE_FAILED;
+        clearRuntime(c);
     }
 
     public static void stop(Context c) {
@@ -151,9 +185,23 @@ public final class Deployer {
     }
 
     private static void stopLocked(Context c) {
+        String previousMode = mode(c);
+        int pid = readPid(c);
+
         destroyQuietly();
-        killStrays();
+        if (pid > 0) {
+            if (MODE_ROOT.equals(previousMode) && Prefs.rootEnabled(c)) {
+                signalAsRoot(c, pid);
+            } else {
+                try {
+                    android.os.Process.sendSignal(pid, 9);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        waitPortClosed(c, 2000);
         mode = "";
+        clearRuntime(c);
     }
 
     private static void destroyQuietly() {
@@ -166,75 +214,37 @@ public final class Deployer {
         }
     }
 
-    /** 杀掉残留的同名进程（仅本 App UID 可读，root 启动的需 root 才能结束）。 */
-    private static void killStrays() {
-        File[] entries = new File("/proc").listFiles();
-        if (entries == null) {
-            return;
-        }
-        int self = android.os.Process.myPid();
-        for (File entry : entries) {
-            String name = entry.getName();
-            if (name.isEmpty() || !Character.isDigit(name.charAt(0))) {
-                continue;
-            }
-            int pid;
-            try {
-                pid = Integer.parseInt(name);
-            } catch (NumberFormatException e) {
-                continue;
-            }
-            if (pid == self) {
-                continue;
-            }
-            String cmdline = readCmdline(pid);
-            if (cmdline != null && cmdline.contains("libmijiaexec.so")) {
-                try {
-                    android.os.Process.sendSignal(pid, 9);
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-    }
-
-    private static String readCmdline(int pid) {
-        RandomAccessFile raf = null;
+    private static void signalAsRoot(Context c, int pid) {
         try {
-            raf = new RandomAccessFile("/proc/" + pid + "/cmdline", "r");
-            byte[] buf = new byte[512];
-            int n = raf.read(buf);
-            if (n <= 0) {
-                return null;
-            }
-            return new String(buf, 0, n).replace('\0', ' ');
+            Process process = new ProcessBuilder("su", "-c", "kill -9 " + pid)
+                    .redirectErrorStream(true)
+                    .start();
+            process.waitFor();
         } catch (Throwable e) {
-            return null;
-        } finally {
-            if (raf != null) {
-                try {
-                    raf.close();
-                } catch (IOException ignored) {
-                }
-            }
+            logLine(c, "[deployer] root stop failed: " + e);
         }
     }
 
     private static Process launchAsApp(Context c, String bin, Map<String, String> env) throws IOException {
-        ProcessBuilder pb = new ProcessBuilder(bin);
-        pb.directory(dataDir(c));
-        pb.environment().clear();
-        pb.environment().putAll(env);
-        pb.redirectErrorStream(true);
-        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile(c)));
-        return pb.start();
+        String script = "echo $$ > " + quote(pidFile(c).getAbsolutePath())
+                + "; exec " + quote(bin);
+        ProcessBuilder builder = new ProcessBuilder("/system/bin/sh", "-c", script);
+        builder.directory(dataDir(c));
+        builder.environment().clear();
+        builder.environment().putAll(env);
+        builder.redirectErrorStream(true);
+        builder.redirectOutput(ProcessBuilder.Redirect.appendTo(logFile(c)));
+        return builder.start();
     }
 
     private static Process launchAsRoot(Context c, String bin, Map<String, String> env) throws IOException {
         StringBuilder script = new StringBuilder();
         script.append("cd ").append(quote(dataDir(c).getAbsolutePath())).append(" && ");
-        for (Map.Entry<String, String> e : env.entrySet()) {
-            script.append("export ").append(e.getKey()).append('=').append(quote(e.getValue())).append("; ");
+        for (Map.Entry<String, String> entry : env.entrySet()) {
+            script.append("export ").append(entry.getKey()).append('=')
+                    .append(quote(entry.getValue())).append("; ");
         }
+        script.append("echo $$ > ").append(quote(pidFile(c).getAbsolutePath())).append("; ");
         script.append("exec ").append(quote(bin))
                 .append(" >> ").append(quote(logFile(c).getAbsolutePath())).append(" 2>&1");
         return new ProcessBuilder("su", "-c", script.toString()).start();
@@ -242,37 +252,48 @@ public final class Deployer {
 
     private static Map<String, String> buildEnv(Context c) {
         File dir = dataDir(c);
-        Map<String, String> env = new HashMap<String, String>();
-        String port = String.valueOf(Prefs.port(c));
-        String control = String.valueOf(Prefs.controlPort(c));
+        Map<String, String> env = new HashMap<>();
         env.put("MIJIA_DATA_DIR", dir.getAbsolutePath());
         env.put("HOME", dir.getAbsolutePath());
         env.put("TMPDIR", dir.getAbsolutePath());
         env.put("XDG_DATA_HOME", new File(dir, "xdg").getAbsolutePath());
         env.put("XDG_CACHE_HOME", new File(dir, "cache").getAbsolutePath());
-        env.put("MIJIA_MCP_PORT", port);
-        env.put("MIJIA_BIND_ADDR", Prefs.mcpBindHost(c) + ":" + port);
+        env.put("MIJIA_MCP_PORT", String.valueOf(Prefs.port(c)));
+        env.put("MIJIA_BIND_ADDR", Prefs.mcpBindHost(c) + ":" + Prefs.port(c));
         env.put("MIJIA_ALLOW_LAN", Prefs.allowLan(c) ? "1" : "0");
-        env.put("MIJIA_CONTROL_PORT", control);
-        env.put("MIJIA_CONTROL_BIND", "127.0.0.1:" + control);
-        env.put("MIJIA_BEARER_KEY", Prefs.bearer(c));
+        env.put("MIJIA_CONTROL_PORT", String.valueOf(Prefs.controlPort(c)));
+        env.put("MIJIA_CONTROL_BIND", "127.0.0.1:" + Prefs.controlPort(c));
+        env.put("MIJIA_BEARER_FILE", bearerFile(c).getAbsolutePath());
+        env.put("MIJIA_CONTROL_TOKEN_FILE", controlTokenFile(c).getAbsolutePath());
         env.put("MIJIA_NO_AUTH", Prefs.noAuth(c) ? "1" : "0");
         env.put("MIJIA_DISABLED_TOOLS", Prefs.disabledToolsCsv(c));
-        env.put("RUST_BACKTRACE", "1");
         return env;
     }
 
+    private static void writePrivateFile(File file, String text) throws IOException {
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new IOException("无法创建凭据目录");
+        }
+        try (FileOutputStream output = new FileOutputStream(file, false)) {
+            output.write(text.getBytes(StandardCharsets.UTF_8));
+            output.getFD().sync();
+        }
+        file.setReadable(false, false);
+        file.setWritable(false, false);
+        file.setExecutable(false, false);
+        file.setReadable(true, true);
+        file.setWritable(true, true);
+    }
+
     private static boolean waitPort(Context c, int timeoutMs) {
-        int waited = 0;
         int port = Prefs.controlPort(c);
+        int waited = 0;
         while (waited < timeoutMs) {
             if (listening(port)) {
                 return true;
             }
-            try {
-                Thread.sleep(200);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+            if (!sleep(200)) {
                 return false;
             }
             waited += 200;
@@ -280,11 +301,78 @@ public final class Deployer {
         return listening(port);
     }
 
-    private static String quote(String s) {
-        return "'" + s.replace("'", "'\\''") + "'";
+    private static void waitPortClosed(Context c, int timeoutMs) {
+        int port = Prefs.controlPort(c);
+        int waited = 0;
+        while (waited < timeoutMs && listening(port)) {
+            if (!sleep(100)) {
+                return;
+            }
+            waited += 100;
+        }
     }
 
-    /** 日志超过 1MB 时滚动一次，避免无限增长。 */
+    private static boolean sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private static void setRuntime(Context c, String value, int pid) {
+        mode = value;
+        try {
+            writePlainFile(modeFile(c), value);
+            writePlainFile(pidFile(c), String.valueOf(pid));
+        } catch (IOException e) {
+            Log.w(TAG, "persist runtime", e);
+        }
+    }
+
+    private static void clearRuntime(Context c) {
+        modeFile(c).delete();
+        pidFile(c).delete();
+    }
+
+    private static int readPid(Context c) {
+        String value = readText(pidFile(c));
+        if (value == null) {
+            return -1;
+        }
+        try {
+            int pid = Integer.parseInt(value.trim());
+            return pid > 0 ? pid : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
+    private static void writePlainFile(File file, String value) throws IOException {
+        try (FileOutputStream output = new FileOutputStream(file, false)) {
+            output.write(value.getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static String readText(File file) {
+        if (!file.exists()) {
+            return null;
+        }
+        try (FileInputStream input = new FileInputStream(file)) {
+            byte[] data = new byte[(int) Math.min(file.length(), 4096)];
+            int count = input.read(data);
+            return count <= 0 ? "" : new String(data, 0, count, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static String quote(String value) {
+        return "'" + value.replace("'", "'\\''") + "'";
+    }
+
     private static void rotateLog(Context c) {
         File log = logFile(c);
         if (log.exists() && log.length() > 1024 * 1024) {
@@ -296,43 +384,43 @@ public final class Deployer {
         }
     }
 
-    /** 读取全部运行日志（含轮转的历史文件），按时间正序返回。 */
     public static String readAllLogs(Context c) {
-        StringBuilder sb = new StringBuilder();
-        File old = new File(dataDir(c), "run.log.1");
-        File cur = logFile(c);
-        appendFile(sb, old);
-        appendFile(sb, cur);
-        return sb.toString();
+        StringBuilder builder = new StringBuilder();
+        appendFile(builder, new File(dataDir(c), "run.log.1"));
+        appendFile(builder, logFile(c));
+        return builder.toString();
     }
 
-    private static void appendFile(StringBuilder sb, File file) {
-        if (!file.exists()) return;
-        try (java.io.BufferedReader br = new java.io.BufferedReader(
-                new java.io.InputStreamReader(new java.io.FileInputStream(file), "UTF-8"))) {
+    private static void appendFile(StringBuilder builder, File file) {
+        if (!file.exists()) {
+            return;
+        }
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                new FileInputStream(file), StandardCharsets.UTF_8))) {
             String line;
-            while ((line = br.readLine()) != null) {
-                sb.append(line).append('\n');
+            while ((line = reader.readLine()) != null) {
+                builder.append(line).append('\n');
             }
-        } catch (Throwable ignored) {
+        } catch (IOException ignored) {
         }
     }
 
     /**
-     * 清空日志：就地截断 run.log（保留原生进程持有的文件描述符），并删除轮转备份。
-     * 不能直接删除 run.log，否则原生进程仍向已删除的 inode 写入，新日志会丢失。
+     * 就地截断 run.log，保留原生进程已经打开的文件描述符。
      */
     public static void clearLogs(Context c) {
         synchronized (LOCK) {
             try {
-                File cur = logFile(c);
-                if (cur.exists()) {
-                    try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(cur, "rw")) {
+                File current = logFile(c);
+                if (current.exists()) {
+                    try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(current, "rw")) {
                         raf.setLength(0);
                     }
                 }
                 File old = new File(dataDir(c), "run.log.1");
-                if (old.exists()) old.delete();
+                if (old.exists()) {
+                    old.delete();
+                }
             } catch (Throwable t) {
                 Log.w(TAG, "clearLogs", t);
             }
@@ -346,9 +434,9 @@ public final class Deployer {
             if (parent != null && !parent.exists()) {
                 parent.mkdirs();
             }
-            FileOutputStream fos = new FileOutputStream(log, true);
-            fos.write((line + "\n").getBytes("UTF-8"));
-            fos.close();
+            try (FileOutputStream output = new FileOutputStream(log, true)) {
+                output.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+            }
         } catch (Throwable t) {
             Log.w(TAG, "logLine", t);
         }

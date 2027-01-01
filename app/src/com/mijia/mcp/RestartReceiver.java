@@ -11,6 +11,6 @@ public class RestartReceiver extends BroadcastReceiver {
         if (!Prefs.autoStart(context) || !Prefs.serviceWanted(context)) {
             return;
         }
-        MijiaService.start(context);
+        MijiaService.ensureStarted(context);
     }
 }

@@ -17,6 +17,7 @@ public class MijiaApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        Net.setControlToken(Prefs.controlToken(this));
         scheduleBootstrap(600);
         scheduleBootstrap(4000);
     }
@@ -28,7 +29,7 @@ public class MijiaApp extends Application {
                     return;
                 }
                 if (!MijiaService.isRunning()) {
-                    MijiaService.start(MijiaApp.this);
+                    MijiaService.ensureStarted(MijiaApp.this);
                 }
             }
         }, delayMs);

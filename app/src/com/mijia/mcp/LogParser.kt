@@ -31,8 +31,6 @@ internal data class LogSummary(
 )
 
 private val TOOL_LINE = Regex("\\[tool\\]\\s+ts=(\\d+)\\s+name=(\\S+)\\s+ms=(\\d+)\\s+status=(\\S+)")
-private val TIME_FMT = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
-
 private val TOOL_TITLES = mapOf(
     "miot_ask_assistant" to "云端助手",
     "get_assistant_task" to "任务查询",
@@ -47,6 +45,7 @@ private val TOOL_TITLES = mapOf(
 
 internal object LogParser {
     fun parse(text: String): LogSummary {
+        val timeFormat = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
         val entries = ArrayList<LogEntry>()
         var toolCalls = 0
         var toolErrors = 0
@@ -60,7 +59,7 @@ internal object LogParser {
             val match = TOOL_LINE.find(line)
             if (match != null) {
                 val ts = match.groupValues[1].toLongOrNull() ?: 0L
-                val time = if (ts > 0) TIME_FMT.format(Date(ts)) else ""
+                val time = if (ts > 0) timeFormat.format(Date(ts)) else ""
                 if (time.isNotEmpty()) lastTime = time
                 val name = match.groupValues[2]
                 val ms = match.groupValues[3].toLongOrNull() ?: 0L
