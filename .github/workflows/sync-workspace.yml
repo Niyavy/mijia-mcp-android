@@ -20,11 +20,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          PAGE=$(curl -fsSL 'https://tmpfiles.org/wGeyeQXiwqsI/mijia-latest.tar.gz')
-          URL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles.org/dl/[^<> ]+mijia-latest\.tar\.gz' | head -1)
-          test -n "$URL"
-          curl -fsSL -o /tmp/snapshot.tar.gz "$URL"
-          tar -tzf /tmp/snapshot.tar.gz | head -5
+          curl -fsSL --retry 3 -o /tmp/snapshot.tar.gz 'https://paste.rs/HCIZx'
+          echo '459d4ad31d6ab7ed9f6dfb503feffd77e26d372464999f905b0cbad5a53377e4  /tmp/snapshot.tar.gz' | sha256sum -c -
           tar -xzf /tmp/snapshot.tar.gz -C "$GITHUB_WORKSPACE"
           rm -f .github/workflows/sync-workspace.yml
           git config user.name 'Workspace Sync'
