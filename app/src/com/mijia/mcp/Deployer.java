@@ -89,8 +89,22 @@ public final class Deployer {
         }
     }
 
+    /**
+     * 是否有本应用启动的原生进程正在运行。
+     *
+     * <p>只看控制端口有没有人应答，会把占用同一端口的其他应用误判成“已在运行”；
+     * 因此改为核对启动时记录的 PID，并要求该进程确实在跑 libmijiaexec.so。</p>
+     */
     public static boolean alive(Context c) {
-        return listening(Prefs.controlPort(c));
+        int pid = readPid(c);
+        if (pid <= 0) {
+            return false;
+        }
+        if (!new File("/proc/" + pid).exists()) {
+            return false;
+        }
+        String cmdline = readText(new File("/proc/" + pid + "/cmdline"));
+        return cmdline == null || cmdline.contains("libmijiaexec.so");
     }
 
     public static void start(Context c) {
@@ -102,10 +116,10 @@ public final class Deployer {
     public static void restart(Context c) {
         synchronized (LOCK) {
             stopLocked(c);
-            if (alive(c)) {
+            if (alive(c) || listening(Prefs.controlPort(c))) {
                 mode = MODE_FAILED;
                 setRuntime(c, MODE_FAILED, -1);
-                logLine(c, "[deployer] restart failed: previous process is still listening");
+                logLine(c, "[deployer] restart failed: control port is still in use");
                 return;
             }
             startLocked(c);
@@ -116,7 +130,10 @@ public final class Deployer {
         if (alive(c)) {
             return;
         }
-        if (waitPort(c, 2500)) {
+        if (listening(Prefs.controlPort(c))) {
+            mode = MODE_FAILED;
+            clearRuntime(c);
+            logLine(c, "[deployer] control port " + Prefs.controlPort(c) + " is used by another process");
             return;
         }
         stopLocked(c);
