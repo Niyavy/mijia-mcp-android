@@ -27,13 +27,13 @@
 
 ## 安装与接入
 
-从 [GitHub Releases](https://github.com/Niyavy/mijia-mcp-android/releases) 下载 APK，扫码登录后，在 MCP 接入卡复制 URL、Bearer 或配置。服务默认只监听本机回环地址。开启局域网访问时必须保留 Bearer 鉴权，HTTP 接入应限制在可信网络内。
+从 [GitHub Releases](https://github.com/Niyavy/mijia-mcp-android/releases) 下载 APK，扫码登录后，在 MCP 接入卡复制 URL、Bearer 或配置。服务默认只监听本机回环地址。开启局域网访问时必须保留 Bearer 鉴权，HTTP 接入应限制在可信网络内。局域网模式下 MCP 端点会校验 `Host` 与 `Origin`：只接受回环和私网地址（`127.0.0.1`、`localhost`、`10/8`、`172.16/12`、`192.168/16`、`169.254/16`、`fe80::/10`、`fc00::/7`）并带监听端口，公网域名、公网 IP 或 `Origin: null` 会被 403 拒绝；免鉴权模式在局域网下不生效。APK 内只对回环地址放行明文流量。
 
 正式版本通过仓库 Secrets 中固定的发布证书签名。若旧安装使用了不同的临时证书，首次切换需要卸载并重新扫码登录。
 
 ## 构建
 
-需要 JDK 17、Android SDK Platform 37、Build Tools 36、Gradle 9.4.1、Rust 与 NDK r27c。Miuix 0.9.4 AAR 要求 `minCompileSdk=37`。
+需要 JDK 17、Android SDK Platform 37、Build Tools 36、Gradle 9.4.1、Rust 与 NDK r27c。Miuix 0.9.4 AAR 要求 `minCompileSdk=37`。启动图标 `app/res/drawable/app_icon.xml` 已提交在仓库里，原生构建所需的 JSON/技能资源也已入库，构建过程无需联网抓取。
 
 ```bash
 mkdir -p app/lib/arm64-v8a
@@ -41,7 +41,7 @@ cp native/src-tauri/target/aarch64-linux-android/release/mijia-headless app/lib/
 ./gradlew :app:assembleRelease
 ```
 
-产物：`app/build/outputs/apk/release/app-release.apk`。完整说明见 [docs/BUILD.md](docs/BUILD.md)。GitHub Actions 在普通提交上构建调试 APK，在 `v*` 标签上使用固定证书构建并发布 Release。
+产物：`app/build/outputs/apk/release/app-release.apk`。本地缺少发布证书时 `assembleRelease` 会直接失败；非发布用途可显式传 `-PallowDebugReleaseSigning=true` 退回调试签名。完整说明见 [docs/BUILD.md](docs/BUILD.md)。GitHub Actions 在普通提交上构建调试 APK，在 `v*` 标签上使用固定证书构建并发布 Release。
 
 ## 许可
 
