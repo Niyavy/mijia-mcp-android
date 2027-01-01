@@ -97,6 +97,15 @@ jobs:
           cp "$SOURCE" app/lib/arm64-v8a/libmijiaexec.so
           chmod 755 app/lib/arm64-v8a/libmijiaexec.so
 
+      - name: Restore 1.0.15 launcher icon
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/mijia-1.0.15.apk \
+            https://github.com/Niyavy/mijia-mcp-android/releases/download/v1.0.15/mijia-mcp-1.0.15.apk
+          mkdir -p app/res/drawable
+          unzip -p /tmp/mijia-1.0.15.apk res/YO.webp > app/res/drawable/app_icon.webp
+          test -s app/res/drawable/app_icon.webp
+
       - name: Read app version
         id: app_version
         run: |
@@ -111,12 +120,12 @@ jobs:
       - name: Run Android unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
-      - name: Build debug APK
+      - name: Build optimized APK
         if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon :app:assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/mijia-mcp-debug-${{ steps.app_version.outputs.version }}.apk"
+          ./gradlew --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "dist/mijia-mcp-debug-${{ steps.app_version.outputs.version }}.apk"
 
       - name: Build signed release APK
         if: github.ref_type == 'tag'
