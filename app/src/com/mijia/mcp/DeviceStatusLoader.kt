@@ -1,8 +1,9 @@
 package com.mijia.mcp
 
+import android.content.Context
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.IOException
 
 internal enum class PropertyState(val label: String) {
     Ok(""), Unavailable("暂未读到"), Error("读取失败"), Offline("离线"),
@@ -32,12 +33,35 @@ internal data class DeviceStatusSnapshot(
     val error: String? = null
 ) {
     val summary: String
-        get() = properties.take(4).joinToString(" · ") { "${DeviceStatusLoader.labelOf(it.name)} ${it.display}" }
+        get() = properties
+            .sortedBy { indexOfPriority(it.name) }
+            .take(MAX_SUMMARY_PROPERTIES)
+            .joinToString(" · ") { "${DeviceStatusLoader.labelOf(it.name)} ${it.display}" }
+
+    private fun indexOfPriority(name: String): Int {
+        val index = PRIORITY_NAMES.indexOf(name)
+        return if (index < 0) PRIORITY_NAMES.size else index
+    }
+
+    companion object {
+        private const val MAX_SUMMARY_PROPERTIES = 6
+        private val PRIORITY_NAMES = listOf(
+            "on", "switch", "temperature", "humidity", "target-temperature",
+            "battery-level", "power", "electric-power", "brightness",
+            "door-state", "occupancy", "illuminance", "mode",
+            "fan-level", "wind-speed", "color-temperature", "voltage",
+            "energy", "pm2.5-density", "filter-remaining", "current-position"
+        )
+    }
 }
 
+internal data class StatusLoadResult(
+    val statuses: Map<String, DeviceStatusSnapshot>,
+    val errors: List<String>
+)
+
 internal object DeviceStatusLoader {
-    private const val MAX_DEVICES_PER_CALL = 20
-    private const val MAX_NAMES_PER_CALL = 40
+    private const val MAX_DEVICES_PER_CALL = 5
 
     private val LABELS = mapOf(
         "on" to "开关", "switch" to "开关", "brightness" to "亮度",
@@ -47,36 +71,86 @@ internal object DeviceStatusLoader {
         "battery-level" to "电量", "power" to "功率", "voltage" to "电压",
         "electric-power" to "功率", "energy" to "用电量",
         "pm2.5-density" to "PM2.5", "filter-remaining" to "滤芯余量",
-        "door-state" to "门窗", "occupancy" to "有人", "current-position" to "位置"
+        "door-state" to "门窗", "occupancy" to "有人", "current-position" to "位置",
+        "co2-density" to "CO2", "tvoc" to "TVOC", "water-level" to "水位",
+        "alarm" to "告警", "remaining-time" to "剩余时间"
     )
 
     fun labelOf(name: String): String = LABELS[name] ?: name
 
-    fun load(context: android.content.Context, devices: List<DeviceEntry>): Map<String, DeviceStatusSnapshot> {
-        val online = devices.filter { it.online && it.did.isNotBlank() }
-        if (online.isEmpty()) return emptyMap()
+    fun loadWithDiagnostics(context: Context, devices: List<DeviceEntry>): StatusLoadResult {
+        val candidates = devices.filter { it.did.isNotBlank() && it.homeId.isNotBlank() }
+        if (candidates.isEmpty()) return StatusLoadResult(emptyMap(), emptyList())
         val client = McpClient(context)
         client.initialize()
         val result = HashMap<String, DeviceStatusSnapshot>()
-        val byHome = online.groupBy { it.homeId }.filterKeys { it.isNotBlank() }
-        for ((homeId, group) in byHome) {
+        val errors = ArrayList<String>()
+        for ((homeId, group) in candidates.groupBy { it.homeId }) {
             for (chunk in group.distinctBy { it.did }.chunked(MAX_DEVICES_PER_CALL)) {
-                val args = JSONObject()
-                    .put("home_id", homeId)
-                    .put("dids", JSONArray(chunk.map { it.did }))
-                val response = client.callTool("miot_read_properties", args)
-                val structured = response.optJSONObject("structuredContent")
-                    ?: throw IOException("实时状态缺少结构化数据。")
-                val items = structured.optJSONArray("devices") ?: JSONArray()
-                for (i in 0 until items.length()) {
-                    val item = items.optJSONObject(i) ?: continue
-                    val did = item.scalar("did") ?: continue
-                    result[did] = parseDeviceStatus(item, structured.optLong("readAtMs", 0L))
+                val loaded = try {
+                    readChunk(client, homeId, chunk)
+                } catch (e: Exception) {
+                    if (chunk.size <= 1) {
+                        val device = chunk.first()
+                        errors += "${device.name}: ${describe(e)}"
+                        mapOf(device.did to errorSnapshot(device.did, e.message))
+                    } else {
+                        // 单台设备的 scope / spec / 超时问题不应让同批其它设备全部失去状态。
+                        val fallback = HashMap<String, DeviceStatusSnapshot>()
+                        for (device in chunk) {
+                            try {
+                                fallback.putAll(readChunk(client, homeId, listOf(device)))
+                            } catch (single: Exception) {
+                                errors += "${device.name}: ${describe(single)}"
+                                fallback[device.did] = errorSnapshot(device.did, single.message)
+                            }
+                        }
+                        fallback
+                    }
                 }
+                for (device in chunk) {
+                    if (!loaded.containsKey(device.did)) {
+                        errors += "${device.name}: 服务端未返回状态"
+                        result[device.did] = errorSnapshot(device.did, "服务端未返回状态")
+                    }
+                }
+                result.putAll(loaded)
             }
+        }
+        return StatusLoadResult(result, errors.distinct())
+    }
+
+    private fun readChunk(
+        client: McpClient,
+        homeId: String,
+        chunk: List<DeviceEntry>
+    ): Map<String, DeviceStatusSnapshot> {
+        val args = JSONObject()
+            .put("home_id", homeId)
+            .put("dids", JSONArray(chunk.map { it.did }))
+        val response = client.callTool("miot_read_properties", args)
+        val structured = response.optJSONObject("structuredContent")
+            ?: throw IOException("实时状态缺少结构化数据。")
+        val items = structured.optJSONArray("devices") ?: JSONArray()
+        val result = HashMap<String, DeviceStatusSnapshot>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val did = item.scalar("did") ?: continue
+            result[did] = parseDeviceStatus(item, structured.optLong("readAtMs", 0L))
         }
         return result
     }
+
+    internal fun errorSnapshot(did: String, reason: String?): DeviceStatusSnapshot = DeviceStatusSnapshot(
+        did = did,
+        readAtMs = System.currentTimeMillis(),
+        status = "error",
+        properties = emptyList(),
+        error = reason?.takeIf { it.isNotBlank() } ?: "读取失败"
+    )
+
+    private fun describe(e: Exception): String =
+        e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
 
     fun parseDeviceStatus(item: JSONObject, fallbackMs: Long): DeviceStatusSnapshot {
         val props = ArrayList<PropertyValue>()

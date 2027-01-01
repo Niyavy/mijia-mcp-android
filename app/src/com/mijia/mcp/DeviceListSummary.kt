@@ -38,7 +38,8 @@ internal fun DeviceSummaryCard(
     snapshot: DeviceListSnapshot,
     loading: Boolean,
     progress: String,
-    error: String?
+    error: String?,
+    statusError: String? = null
 ) {
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -65,6 +66,19 @@ internal fun DeviceSummaryCard(
                     .background(MiuixTheme.colorScheme.errorContainer).padding(10.dp)
             ) {
                 MiuixText("刷新失败：$error", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onErrorContainer)
+            }
+        }
+        if (!statusError.isNullOrBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(MiuixTheme.colorScheme.tertiaryContainer).padding(10.dp)
+            ) {
+                MiuixText(
+                    "实时状态读取异常：$statusError",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onTertiaryContainer
+                )
             }
         }
         if (snapshot.partial) {
