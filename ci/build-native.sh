@@ -25,6 +25,9 @@ do
   fi
 done
 
+# Checkout does not preserve the executable bit on gradlew in this repository.
+chmod +x "$REPO_ROOT/gradlew"
+
 cd "$REPO_ROOT/native/src-tauri"
 printf '#!/bin/sh\nexec "%s/aarch64-linux-android26-clang" "$@"\n' "$BIN" > /tmp/cc.sh
 printf '#!/bin/sh\nexec "%s/aarch64-linux-android26-clang++" "$@"\n' "$BIN" > /tmp/cxx.sh
