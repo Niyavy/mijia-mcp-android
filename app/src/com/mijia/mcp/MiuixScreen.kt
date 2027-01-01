@@ -71,7 +71,12 @@ internal fun MiuixMainScreen(
     onToggleHideRecents: () -> Unit,
     onShowLog: () -> Unit,
     onDismissDialog: () -> Unit,
-    onConfirmDialog: () -> Unit
+    onConfirmDialog: () -> Unit,
+    onOpenRepo: () -> Unit,
+    onCopyRepo: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+    onOpenRelease: () -> Unit
 ) {
     Scaffold(
         topBar = { TopAppBar(title = "米家 MCP", largeTitle = "米家 MCP", subtitle = "扫码登录 · 云端设备控制 · MCP 服务") },
@@ -219,6 +224,35 @@ internal fun MiuixMainScreen(
                         insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         cornerRadius = 12.dp
                     ) { MiuixText("查看运行日志") }
+                }
+            }
+            MiuixCard("关于与更新") {
+                InfoValue("当前版本", state.appVersion)
+                Spacer(Modifier.height(6.dp))
+                InfoValue("仓库地址", UpdateChecker.REPO_URL)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    MiuixButton(onClick = onOpenRepo, modifier = Modifier.weight(1f)) { MiuixText("打开仓库") }
+                    MiuixButton(onClick = onCopyRepo, modifier = Modifier.weight(1f)) { MiuixText("复制地址") }
+                }
+                Spacer(Modifier.height(8.dp))
+                MiuixButton(onClick = onCheckUpdate, modifier = Modifier.fillMaxWidth()) {
+                    MiuixText(if (state.checkingUpdate) "正在检查 GitHub 最新 release…" else "检查更新")
+                }
+                if (state.updateInfo.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    MiuixText(state.updateInfo, style = MiuixTheme.textStyles.body2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                }
+                if (state.updateAvailable) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        if (state.updateApkUrl.isNotBlank()) {
+                            MiuixButton(onClick = onDownloadUpdate, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColorsPrimary()) {
+                                MiuixText("下载更新 ${state.latestVersion}")
+                            }
+                        }
+                        MiuixButton(onClick = onOpenRelease, modifier = Modifier.weight(1f)) { MiuixText("查看 release") }
+                    }
                 }
             }
             MiuixText("米家 MCP · Android 客户端", style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp, bottom = 8.dp))
