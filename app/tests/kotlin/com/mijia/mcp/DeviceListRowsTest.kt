@@ -40,6 +40,7 @@ class DeviceListRowsTest {
         name: String
     ) = DeviceEntry(
         key = key,
+        did = key,
         homeId = homeId,
         roomId = roomId,
         homeName = homeName,
