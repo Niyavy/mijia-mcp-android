@@ -26,6 +26,10 @@ android {
             res.setSrcDirs(listOf("res"))
             jniLibs.setSrcDirs(listOf("lib"))
         }
+        getByName("test") {
+            java.setSrcDirs(listOf("tests/java"))
+            kotlin.setSrcDirs(listOf("tests/kotlin"))
+        }
     }
 
     buildFeatures {
@@ -69,10 +73,22 @@ android {
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
             )
-            signingConfig = if (signingConfigs.getByName("release").storeFile != null) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
+            val releaseStore = signingConfigs.getByName("release").storeFile
+            val allowDebugSigning = providers.gradleProperty("allowDebugReleaseSigning")
+                .map { it.toBoolean() }
+                .getOrElse(false)
+            val buildsRelease = gradle.startParameter.taskNames.any {
+                it.contains("Release", ignoreCase = true)
+            }
+            signingConfig = when {
+                releaseStore != null -> signingConfigs.getByName("release")
+                allowDebugSigning -> signingConfigs.getByName("debug")
+                buildsRelease -> throw GradleException(
+                    "缺少发布证书：请设置 MIJIA_RELEASE_KEYSTORE / MIJIA_RELEASE_STORE_PASSWORD / " +
+                        "MIJIA_RELEASE_KEY_ALIAS / MIJIA_RELEASE_KEY_PASSWORD，" +
+                        "或在非发布构建中显式传入 -PallowDebugReleaseSigning=true"
+                )
+                else -> signingConfigs.getByName("debug")
             }
         }
     }
@@ -86,4 +102,6 @@ dependencies {
     // ComponentActivity provides lifecycle owners for ComposeView without
     // pulling AndroidX Compose's separate activity-compose runtime.
     implementation("androidx.activity:activity:1.12.4")
+
+    testImplementation("junit:junit:4.13.2")
 }

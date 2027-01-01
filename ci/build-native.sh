@@ -4,9 +4,8 @@ set -eu
 BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 test -x "$BIN/aarch64-linux-android26-clang" || { echo "NDK clang missing: $BIN"; exit 1; }
 
-# mijia-desktop loads these assets with include_str!(); sync them from the pinned
-# upstream commit before building the headless target.
-UPSTREAM="https://raw.githubusercontent.com/ALittlePandaMan/mijia-desktop/4034ec900869f95c6f9fadfef95468c57418fb93"
+# mijia-desktop loads these assets with include_str!(). All of them are checked in,
+# so the native build runs offline. Fail loudly instead of downloading at build time.
 REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 for asset in \
   src/bathroom-interlocks.json \
@@ -20,8 +19,8 @@ for asset in \
 do
   target="$REPO_ROOT/native/$asset"
   if [ ! -s "$target" ]; then
-    mkdir -p "$(dirname -- "$target")"
-    curl -fsSL "$UPSTREAM/$asset" -o "$target"
+    echo "missing checked-in asset: native/$asset" >&2
+    exit 1
   fi
 done
 
