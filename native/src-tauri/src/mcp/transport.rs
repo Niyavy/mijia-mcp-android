@@ -22,14 +22,25 @@ use std::{
 };
 use subtle::ConstantTimeEq;
 use tokio_util::sync::CancellationToken;
+
+/// 免鉴权是否真正生效：局域网模式下即使收到 MIJIA_NO_AUTH=1 也保留 Bearer 校验。
+#[cfg(feature = "headless")]
+fn no_auth_effective(no_auth: bool, allow_lan: bool) -> bool {
+    no_auth && !allow_lan
+}
+
+#[cfg(feature = "headless")]
+fn no_auth_requested() -> bool {
+    std::env::var("MIJIA_NO_AUTH")
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false)
+}
+
 pub(crate) fn bearer_rejection(supplied:Option<&axum::http::HeaderValue>,expected:&[u8])->Option<Response> {
     #[cfg(feature = "headless")]
     {
-        // 免鉴权模式：由 MIJIA_NO_AUTH=1 开启，跳过 Bearer 校验。
-        if std::env::var("MIJIA_NO_AUTH")
-            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-            .unwrap_or(false)
-        {
+        // 免鉴权模式：由 MIJIA_NO_AUTH=1 开启，跳过 Bearer 校验；局域网模式下不生效。
+        if no_auth_effective(no_auth_requested(), lan_guard::enabled()) {
             return None;
         }
     }
@@ -38,6 +49,156 @@ pub(crate) fn bearer_rejection(supplied:Option<&axum::http::HeaderValue>,expecte
         .header("WWW-Authenticate","Bearer realm=\"mijia-desktop\"")
         .body(Body::empty()).unwrap())}
 }
+
+/// 局域网（MIJIA_ALLOW_LAN=1）下的 DNS 重绑定防护。
+///
+/// rmcp 自带的 Host/Origin 白名单只能列出确定的主机名或 `host:port`，而手机在局域网里
+/// 的地址随网络变化，因此 LAN 模式下由这里接管校验：只放行回环与私网地址（含
+/// `localhost`）且端口等于监听端口；公网域名/公网 IP、端口不符或 `Origin: null` 一律拒绝。
+#[cfg(feature = "headless")]
+pub(crate) mod lan_guard {
+    use axum::http::{header, HeaderMap};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    pub(crate) fn enabled() -> bool {
+        std::env::var("MIJIA_ALLOW_LAN")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false)
+    }
+
+    pub(crate) fn request_allowed(headers: &HeaderMap, port: u16) -> bool {
+        let host = headers
+            .get(header::HOST)
+            .and_then(|value| value.to_str().ok());
+        if !host.is_some_and(|host| host_allowed(host, port)) {
+            return false;
+        }
+        match headers.get(header::ORIGIN) {
+            None => true,
+            Some(origin) => origin
+                .to_str()
+                .map(|origin| origin_allowed(origin, port))
+                .unwrap_or(false),
+        }
+    }
+
+    pub(crate) fn host_allowed(raw: &str, port: u16) -> bool {
+        let Some((host, host_port)) = split_authority(raw) else {
+            return false;
+        };
+        host_port == port && host_is_local(&host)
+    }
+
+    pub(crate) fn origin_allowed(raw: &str, port: u16) -> bool {
+        let value = raw.trim();
+        let Some(authority) = value
+            .strip_prefix("http://")
+            .or_else(|| value.strip_prefix("https://"))
+        else {
+            return false;
+        };
+        if authority.contains('/') {
+            return false;
+        }
+        host_allowed(authority, port)
+    }
+
+    fn split_authority(value: &str) -> Option<(String, u16)> {
+        let value = value.trim();
+        if let Some(rest) = value.strip_prefix('[') {
+            let (host, tail) = rest.split_once(']')?;
+            let port = tail.strip_prefix(':')?.parse::<u16>().ok()?;
+            return Some((host.to_ascii_lowercase(), port));
+        }
+        let (host, port) = value.rsplit_once(':')?;
+        if host.is_empty() || host.contains(':') {
+            return None;
+        }
+        Some((host.to_ascii_lowercase(), port.parse::<u16>().ok()?))
+    }
+
+    fn host_is_local(host: &str) -> bool {
+        if host.eq_ignore_ascii_case("localhost") {
+            return true;
+        }
+        match host.parse::<IpAddr>() {
+            Ok(IpAddr::V4(v4)) => v4_allowed(v4),
+            Ok(IpAddr::V6(v6)) => v6_allowed(v6),
+            Err(_) => false,
+        }
+    }
+
+    fn v4_allowed(ip: Ipv4Addr) -> bool {
+        ip.is_loopback() || ip.is_private() || ip.is_link_local()
+    }
+
+    fn v6_allowed(ip: Ipv6Addr) -> bool {
+        if ip.is_loopback() {
+            return true;
+        }
+        let segments = ip.segments();
+        let unique_local = (segments[0] & 0xfe00) == 0xfc00;
+        let link_local = (segments[0] & 0xffc0) == 0xfe80;
+        unique_local || link_local || ip.to_ipv4_mapped().is_some_and(v4_allowed)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn accepts_loopback_and_private_hosts_on_listen_port() {
+            for host in [
+                "localhost:8765",
+                "127.0.0.1:8765",
+                "10.0.0.7:8765",
+                "172.16.5.4:8765",
+                "192.168.1.5:8765",
+                "169.254.1.2:8765",
+                "[::1]:8765",
+                "[fe80::1]:8765",
+                "[fd00::12]:8765",
+                "[::ffff:192.168.1.5]:8765",
+            ] {
+                assert!(host_allowed(host, 8765), "{host} should be allowed");
+            }
+        }
+
+        #[test]
+        fn rejects_public_hosts_and_dns_names() {
+            for host in [
+                "evil.example.com:8765",
+                "8.8.8.8:8765",
+                "172.32.0.1:8765",
+                "[2001:db8::1]:8765",
+                "0.0.0.0:8765",
+                "192.168.1.5",
+                "192.168.1.5:9999",
+                "",
+            ] {
+                assert!(!host_allowed(host, 8765), "{host} should be rejected");
+            }
+        }
+
+        #[test]
+        fn origin_must_match_same_port_and_private_host() {
+            assert!(origin_allowed("http://192.168.1.5:8765", 8765));
+            assert!(origin_allowed("http://localhost:8765", 8765));
+            assert!(!origin_allowed("http://192.168.1.5:9999", 8765));
+            assert!(!origin_allowed("https://evil.example.com:8765", 8765));
+            assert!(!origin_allowed("null", 8765));
+            assert!(!origin_allowed("http://192.168.1.5:8765/path", 8765));
+        }
+
+        #[test]
+        fn no_auth_is_ignored_in_lan_mode() {
+            assert!(no_auth_effective(true, false));
+            assert!(!no_auth_effective(true, true));
+            assert!(!no_auth_effective(false, false));
+        }
+    }
+}
+
 pub struct Manager {
     pub engine: Arc<Engine>,
     cancel: Mutex<CancellationToken>,
@@ -151,11 +312,9 @@ fn router(
     }
     #[cfg(feature = "headless")]
     {
-        // LAN mode: clients connect with the phone's LAN IP in Host/Origin,
-        // so disable DNS-rebinding host/origin checks. Bearer remains the gate.
-        let allow_lan = std::env::var("MIJIA_ALLOW_LAN")
-            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-            .unwrap_or(false);
+        // 局域网模式：手机地址随网络变化，rmcp 的精确主机白名单无法表达，因此清空其列表，
+        // 改由下面的 lan_guard 中间件只放行回环与私网地址（Bearer 仍然是准入凭证）。
+        let allow_lan = lan_guard::enabled();
         if allow_lan {
             config.allowed_hosts.clear();
             config.allowed_origins.clear();
@@ -172,6 +331,8 @@ fn router(
             }
         }
     }
+    #[cfg(feature = "headless")]
+    let lan_guard_port = address.port();
     let service = StreamableHttpService::new(
         move || Ok(Handler(factory.clone(), epoch)),
         Arc::new(LocalSessionManager::default()),
@@ -193,6 +354,13 @@ fn router(
                     {
                         return Response::builder()
                             .status(StatusCode::SERVICE_UNAVAILABLE)
+                            .body(Body::empty())
+                            .unwrap();
+                    }
+                    #[cfg(feature = "headless")]
+                    if lan_guard::enabled() && !lan_guard::request_allowed(req.headers(), lan_guard_port) {
+                        return Response::builder()
+                            .status(StatusCode::FORBIDDEN)
                             .body(Body::empty())
                             .unwrap();
                     }
