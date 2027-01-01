@@ -15,6 +15,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native-tests:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        run: |
+          set -euo pipefail
+          CH=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' native/rust-toolchain.toml)
+          test -n "$CH"
+          rustup toolchain install "$CH" --profile minimal
+          rustup default "$CH"
+          rustc --version
+
+      - name: Run native headless unit tests
+        working-directory: native/src-tauri
+        run: cargo test --locked --no-default-features --features headless --lib
+
   build:
     if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-24.04
@@ -33,6 +53,7 @@ jobs:
           grep -q 'client_identity::device_id(None)' native/src-tauri/src/auth.rs
           grep -q 'MIJIA_CONTROL_TOKEN_FILE' native/src-tauri/src/headless_main.rs
           ! grep -q 'lastpoll.json' native/src-tauri/src/auth.rs
+          grep -q 'lan_guard' native/src-tauri/src/mcp/transport.rs
 
       - uses: actions/setup-java@v5
         with:
@@ -97,14 +118,11 @@ jobs:
           cp "$SOURCE" app/lib/arm64-v8a/libmijiaexec.so
           chmod 755 app/lib/arm64-v8a/libmijiaexec.so
 
-      - name: Restore 1.0.15 launcher icon
+      - name: Verify checked-in launcher icon
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/mijia-1.0.15.apk \
-            https://github.com/Niyavy/mijia-mcp-android/releases/download/v1.0.15/mijia-mcp-1.0.15.apk
-          mkdir -p app/res/drawable
-          unzip -p /tmp/mijia-1.0.15.apk res/YO.webp > app/res/drawable/app_icon.webp
-          test -s app/res/drawable/app_icon.webp
+          test -s app/res/drawable/app_icon.xml
+          test -s app/res/xml/network_security_config.xml
 
       - name: Read app version
         id: app_version
@@ -120,11 +138,21 @@ jobs:
       - name: Run Android unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
 
+      - name: Require executed Android unit tests
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(app/build/test-results/testDebugUnitTest/TEST-*.xml)
+          test "${#files[@]}" -gt 0
+          TOTAL=$(awk -F'tests="' '{split($2,a,"\""); s+=a[1]} END {print s+0}' "${files[@]}")
+          echo "executed unit tests: $TOTAL"
+          test "$TOTAL" -gt 0
+
       - name: Build optimized APK
         if: github.ref_type != 'tag'
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon :app:assembleRelease
+          ./gradlew --no-daemon :app:assembleRelease -PallowDebugReleaseSigning=true
           cp app/build/outputs/apk/release/app-release.apk "dist/mijia-mcp-debug-${{ steps.app_version.outputs.version }}.apk"
 
       - name: Build signed release APK
@@ -145,6 +173,9 @@ jobs:
           export MIJIA_RELEASE_KEYSTORE="$RUNNER_TEMP/release.jks"
           ./gradlew --no-daemon :app:assembleRelease
           APK="dist/mijia-mcp-${{ steps.app_version.outputs.version }}.apk"
+          case "$APK" in
+            *debug*) echo "release asset must not be named as a debug build: $APK" >&2; exit 1;;
+          esac
           cp app/build/outputs/apk/release/app-release.apk "$APK"
           "$SDK/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
           sha256sum "$APK"
