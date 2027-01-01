@@ -12,7 +12,6 @@
 - 恢复 `app/tests` 下被误删的 JVM 单测（`ServiceConfigTest`、`DeviceListRowsTest`），并新增“单测必须真实执行”断言；CI 新增 `native-tests` job 运行 `cargo test --no-default-features --features headless --lib`。
 - 明文流量收紧：移除全局 `usesCleartextTraffic`，改用 `network_security_config`，只对回环地址放行明文。局域网模式下 MCP 端点不再关闭 Host/Origin 校验，改为只接受回环与私网地址并带监听端口（附 Rust 单测），免鉴权在局域网下不生效。
 - `Deployer.alive()` 改为按记录的 PID 与 `/proc/<pid>/cmdline` 确认，不再因控制端口被其他应用占用而误判为已在运行；`ci/build-native.sh` 不再联网拉取上游资源，改为校验仓库内已提交的文件。
-- `Deployer.alive()` 改为按记录的 PID 与 `/proc/<pid>/cmdline` 确认，不再因控制端口被其他应用占用而误判；`ci/build-native.sh` 不再联网拉取上游资源，改为校验仓库内已提交的文件。
 
 ## 1.0.15（versionCode 15）
 
