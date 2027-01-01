@@ -15,7 +15,7 @@ Miuix 0.9.4 的 AAR 要求 `minCompileSdk=37`；因此 `compileSdk` 不能降到
 
 ## 1. 编译 headless 原生程序
 
-原生源码已经直接提交在 `native/src-tauri`，不需要再下载上游或应用补丁。从当前仓库根目录执行：
+原生源码和 `include_str!` 用到的 JSON/技能资源都已提交在 `native/`，构建过程不联网。从当前仓库根目录执行：
 
 ```bash
 cd native/src-tauri
@@ -35,34 +35,51 @@ mkdir -p ../../app/lib/arm64-v8a
 cp target/aarch64-linux-android/release/mijia-headless ../../app/lib/arm64-v8a/libmijiaexec.so
 ```
 
-构建机为 arm64 时，NDK 自带的 x86_64 clang 可能无法执行；请使用仓库原有 `docs/BUILD.md` 历史 arm64 主机适配流程，或在 x86_64 Linux/CI 上构建原生程序。
+构建机为 arm64 时，NDK 自带的 x86_64 clang 可能无法执行；请在 x86_64 Linux/CI 上构建原生程序。
 
 ## 2. 用 Gradle 构建 APK
 
 ```bash
 ./gradlew :app:assembleDebug
-# 或发布构建
+# 单测
+./gradlew :app:testDebugUnitTest
+# 或发布构建（需要发布证书）
 ./gradlew :app:assembleRelease
 ```
 
-Release 签名通过环境变量提供，缺少证书时不能生成正式发布包：
+Release 签名通过环境变量提供，缺少证书时 `assembleRelease` 会直接失败，不会静默退回调试签名；仅在非发布用途下可显式传 `-PallowDebugReleaseSigning=true`：
 
 - `MIJIA_RELEASE_KEYSTORE`
 - `MIJIA_RELEASE_STORE_PASSWORD`
 - `MIJIA_RELEASE_KEY_ALIAS`
 - `MIJIA_RELEASE_KEY_PASSWORD`
 
+JVM 单测在 `app/tests/kotlin/`（`test` sourceSet 指向 `tests/java`、`tests/kotlin`），依赖 `junit:junit:4.13.2`。原生单测：
+
+```bash
+cd native/src-tauri
+cargo test --locked --no-default-features --features headless --lib
+```
+
+启动图标、字符串资源都在仓库里（`app/res/drawable/app_icon.xml`），不需从旧 Release 提取。
+
 构建产物：`app/build/outputs/apk/debug/app-debug.apk` 或 `app/build/outputs/apk/release/app-release.apk`。`app/build.sh` 是 `:app:assembleRelease` 的简易包装。
 
 ## 3. GitHub Actions
 
-推送到 `master` 时，`.github/workflows/android.yml` 会：
+`.github/workflows/android.yml` 有两个 job：
+
+- `native-tests`：安装 `native/rust-toolchain.toml` 指定的 Rust 工具链，运行 `cargo test --locked --no-default-features --features headless --lib`。
+- `build`（推送到 `master` 时）：
 
 1. 直接编译已经提交在 `app/src/` 的 Android 源码；
 2. 检查并编译已经提交在 `native/src-tauri/` 的原生源码；
 3. 用 NDK/Rust 编译 `libmijiaexec.so` 并放入 `app/lib/arm64-v8a/`；
-4. 安装 API 37 与 Build Tools 36，通过 Gradle 构建调试 APK；
-5. 上传 Actions artifact。只有推送 `v<versionName>` 标签时才构建正式发布包并创建 GitHub Release。
+4. 安装 API 37 与 Build Tools 36，运行 `:app:testDebugUnitTest` 并校验 JUnit XML 里的用例数大于 0；
+5. 通过 Gradle 构建调试 APK（带 `-PallowDebugReleaseSigning=true`）；
+6. 上传 Actions artifact。只有推送 `v<versionName>` 标签时才用固定证书构建正式包，且拒绝覆盖已存在的 Release。
+
+仓库只有这一条发布路径：此前监听 `release-trigger` 文件的工作流已被删除，它会把 master 的调试包直接上传并覆盖成 Release。
 
 ## 4. 验证
 
