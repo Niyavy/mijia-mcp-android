@@ -210,6 +210,82 @@ impl Engine {
         if self.scope().await?!=scope{return Err(AppError::stale());}
         crate::mcp_core::response::bounded(json!({"source":"accountUntrusted","scopeMode":"householdDelegation","serverEnforcedScope":"unverified","cachedAt":updated,"home_id":home.home.id,"homeName":home.home.name,"room_id":room_id,"roomName":room.name,"summary":json!({"total":items.len(),"online":online,"partial":partial,"warnings":warnings}),"total":items.len(),"items":items}),32*1024)
     }
+    async fn read_properties(&self, args: Value) -> Result<CallToolResult> {
+        use crate::mcp_core::property_read as pr;
+        use std::collections::{HashMap, HashSet};
+        let scope = self.scope().await?;
+        let home_id = crate::mcp_core::text(&args, "home_id")?;
+        let dids = args["dids"].as_array().ok_or_else(invalid)?;
+        if dids.is_empty() || dids.len() > pr::MAX_DEVICES {
+            return Err(invalid());
+        }
+        let dids: Vec<String> = dids.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect();
+        if dids.len() != args["dids"].as_array().map(|a| a.len()).unwrap_or(0) {
+            return Err(invalid());
+        }
+        let names: Option<Vec<String>> = args["names"].as_array().map(|a| {
+            a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()
+        });
+        let (all, _) = self.catalog_homes().await?;
+        let allowed_homes: Vec<String> = all.iter().map(|h| h.home.id.clone()).collect();
+        let home = all
+            .iter()
+            .find(|h| h.home.id == home_id && self.settings.home_selected(&scope, &h.home.id))
+            .ok_or_else(|| AppError::new("homeDenied", "该家庭未勾选或不可访问。", false))?;
+        let mut allowed: HashSet<String> = home.dids.iter().cloned().collect();
+        allowed.extend(home.home.room_devices.keys().cloned());
+        if let Err((kind, message)) = pr::validate_scope(&home_id, &dids, &allowed_homes, &allowed) {
+            return Err(AppError::new(kind, message, false));
+        }
+        let (cloud, _) = self.app.state::<AppState>().assistant_identity().await?;
+        let devices = cloud.devices(&home.home).await?;
+        let mut by_did: HashMap<String, crate::models::Device> = HashMap::new();
+        for d in devices {
+            by_did.insert(d.did.clone(), d);
+        }
+        if dids.iter().any(|d| !by_did.contains_key(d)) {
+            return Err(AppError::new("didNotFound", "设备不在当前账号真实设备列表中。", false));
+        }
+        let specs = self.app.state::<AppState>().specs.clone();
+        let now = crate::mcp_core::now_ms();
+        let mut results = Vec::new();
+        for did in &dids {
+            let device = &by_did[did];
+            let panel = specs.panel(device).await?;
+            let (props, unsupported) = pr::select_readable(&panel, names.as_deref());
+            if !device.online || panel.unsupported_reason.is_some() {
+                results.push(pr::device_result(&panel, &props, &unsupported, None, device.online, None, None));
+                continue;
+            }
+            let params = pr::read_params(&panel.control_did().to_owned(), &props);
+            let read_at = crate::mcp_core::now_ms();
+            let outcome = if params.is_empty() {
+                Ok(Vec::new())
+            } else {
+                tokio::time::timeout(Duration::from_secs(12), cloud.read(params))
+                    .await
+                    .map_err(|_| AppError::new("readTimeout", "设备属性读取超时。", true))
+                    .and_then(|r| r)
+            };
+            let (rows, error) = match outcome {
+                Ok(rows) => (Some(rows), None),
+                Err(e) => (None, Some(e.kind)),
+            };
+            results.push(pr::device_result(&panel, &props, &unsupported, rows.as_deref(), true, error.as_deref(), Some(read_at)));
+        }
+        if self.scope().await? != scope {
+            return Err(AppError::stale());
+        }
+        crate::mcp_core::response::bounded(json!({
+            "source": "accountUntrusted",
+            "scopeMode": "householdDelegation",
+            "serverEnforcedScope": "unverified",
+            "home_id": home_id,
+            "dids": dids,
+            "readAtMs": now,
+            "devices": results
+        }), 64 * 1024)
+    }
     pub async fn call(self: &Arc<Self>, name: &str, args: Value) -> Result<CallToolResult> {
         if crate::mcp_core::tool_filter::is_disabled(name) {
             return Err(AppError::new("toolDisabled", "该工具已在本机设置中停用。", false));
@@ -251,6 +327,7 @@ impl Engine {
             "miot_list_devices" => self.list_devices(args).await,
             "list_rooms" => self.list_rooms(args).await,
             "get_room_devices" => self.get_room_devices(args).await,
+            "miot_read_properties" => self.read_properties(args).await,
             "miot_ask_assistant" => self.assistant_call(args).await,
             "get_assistant_task" => self.get_assistant_task(args).await,
             "cancel_assistant_task" => self.cancel_assistant(args).await,

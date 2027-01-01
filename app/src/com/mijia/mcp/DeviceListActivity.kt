@@ -21,15 +21,31 @@ internal data class DeviceListUiState(
     val snapshot: DeviceListSnapshot? = null,
     val error: String? = null,
     val query: String = "",
-    val filter: DeviceFilter = DeviceFilter.All
+    val filter: DeviceFilter = DeviceFilter.All,
+    val statuses: Map<String, DeviceStatusSnapshot> = emptyMap(),
+    val statusUpdatedAtMs: Long = 0L
 )
 
 class DeviceListActivity : ComponentActivity() {
     private val main = Handler(Looper.getMainLooper())
     private val screen = mutableStateOf(DeviceListUiState())
     private var loadingInFlight = false
+    private var statusGeneration = 0
+    @Volatile
+    private var active = false
     @Volatile
     private var destroyed = false
+    private val statusRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (!active || destroyed) return
+            refreshStatuses()
+            main.postDelayed(this, STATUS_REFRESH_INTERVAL_MS)
+        }
+    }
+
+    companion object {
+        private const val STATUS_REFRESH_INTERVAL_MS = 30_000L
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,8 +74,23 @@ class DeviceListActivity : ComponentActivity() {
         configureSystemBars()
     }
 
+    override fun onStart() {
+        super.onStart()
+        active = true
+        main.postDelayed(statusRefreshRunnable, STATUS_REFRESH_INTERVAL_MS)
+    }
+
+    override fun onStop() {
+        active = false
+        statusGeneration++
+        main.removeCallbacks(statusRefreshRunnable)
+        super.onStop()
+    }
+
     override fun onDestroy() {
         destroyed = true
+        active = false
+        statusGeneration++
         main.removeCallbacksAndMessages(null)
         super.onDestroy()
     }
@@ -104,11 +135,36 @@ class DeviceListActivity : ComponentActivity() {
                 onMain {
                     loadingInFlight = false
                     patch { copy(loading = false, snapshot = snapshot, error = null) }
+                    refreshStatuses()
                 }
             } catch (e: Exception) {
                 onMain {
                     loadingInFlight = false
                     patch { copy(loading = false, error = friendlyError(e)) }
+                }
+            }
+        }.start()
+    }
+
+    private fun refreshStatuses() {
+        val snapshot = screen.value.snapshot ?: return
+        val devices = snapshot.devices.filter {
+            it.online && it.did.isNotBlank() && it.homeId.isNotBlank()
+        }
+        if (devices.isEmpty()) return
+        val generation = ++statusGeneration
+        val app = this
+        Thread {
+            try {
+                val fresh = DeviceStatusLoader.load(app, devices)
+                onMain {
+                    if (generation != statusGeneration || !active) return@onMain
+                    patch { copy(statuses = DeviceStatusLoader.mergeStale(statuses, fresh), statusUpdatedAtMs = System.currentTimeMillis()) }
+                }
+            } catch (e: Exception) {
+                onMain {
+                    if (generation != statusGeneration || !active) return@onMain
+                    patch { copy(statuses = DeviceStatusLoader.mergeStale(statuses, emptyMap()), statusUpdatedAtMs = System.currentTimeMillis()) }
                 }
             }
         }.start()

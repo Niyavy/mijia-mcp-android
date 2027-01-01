@@ -13,6 +13,7 @@ internal enum class DeviceFilter(val label: String) {
 
 internal data class DeviceEntry(
     val key: String,
+    val did: String,
     val homeId: String,
     val roomId: String,
     val homeName: String,
@@ -108,6 +109,7 @@ internal object DeviceListLoader {
     }
 
     private fun parseDevice(obj: JSONObject, index: Int): DeviceEntry {
+        val did = obj.scalar("did") ?: ""
         val homeId = obj.scalar("home_id") ?: ""
         val roomId = obj.scalar("room_id") ?: ""
         val homeName = obj.scalar("homeName") ?: if (homeId.isBlank()) "共享设备" else "未命名家庭"
@@ -119,7 +121,7 @@ internal object DeviceListLoader {
         val ownerName = obj.scalar("ownerName") ?: ""
         // 服务端已经按真实设备 ID 去重；这里保留每一条目录行，避免同名同型号设备被错误合并。
         val key = index.toString()
-        return DeviceEntry(key, homeId, roomId, homeName, roomName, name, model, online, shared, ownerName)
+        return DeviceEntry(key, did, homeId, roomId, homeName, roomName, name, model, online, shared, ownerName)
     }
 
     private fun JSONObject.scalar(key: String): String? {

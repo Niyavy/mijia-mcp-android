@@ -156,7 +156,7 @@ impl Directory {
                     Ok(devices) => for item in devices {
                         if !seen.insert(item.did.clone()) { continue; }
                         let room = home.home.room_devices.get(&item.did).and_then(|id|home.home.rooms.iter().find(|r|&r.id==id));
-                        rows.push(json!({"source":"accountUntrusted","home_id":home.home.id,"homeName":home.home.name,"shared":home.home.shared,"room_id":home.home.room_devices.get(&item.did),"name":item.name,"model":item.model,"roomName":room.map(|r|r.name.as_str()).unwrap_or("未分配房间"),"online":item.online}));
+                        rows.push(json!({"source":"accountUntrusted","did":item.did,"home_id":home.home.id,"homeName":home.home.name,"shared":home.home.shared,"room_id":home.home.room_devices.get(&item.did),"name":item.name,"model":item.model,"roomName":room.map(|r|r.name.as_str()).unwrap_or("未分配房间"),"online":item.online}));
                     },
                     Err(e) => warnings.push(json!({"home_id":home.home.id,"code":e.kind,"source":"directory"})),
                 }

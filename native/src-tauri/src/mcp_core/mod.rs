@@ -2,6 +2,7 @@
 pub mod catalog;
 pub mod directory;
 pub mod executor;
+pub mod property_read;
 pub mod intent;
 pub mod journal;
 pub mod response;

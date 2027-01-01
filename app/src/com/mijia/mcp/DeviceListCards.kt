@@ -22,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.text.SimpleDateFormat
+import java.util.Locale
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -113,7 +115,7 @@ internal fun DeviceRoomHeader(roomName: String, count: Int) {
 }
 
 @Composable
-internal fun DeviceItemCard(device: DeviceEntry) {
+internal fun DeviceItemCard(device: DeviceEntry, status: DeviceStatusSnapshot? = null) {
     val statusColor = if (device.online) Color(0xFF12B76A) else MiuixTheme.colorScheme.onSurfaceVariantSummary
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -136,6 +138,21 @@ internal fun DeviceItemCard(device: DeviceEntry) {
                     if (device.shared && device.ownerName.isNotBlank()) add("共享自 ${device.ownerName}")
                 }.joinToString(" · ")
                 MiuixText(meta, style = MiuixTheme.textStyles.footnote1, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (status != null) {
+                    val summary = status.summary
+                    if (summary.isNotBlank()) {
+                        Spacer(Modifier.height(3.dp))
+                        MiuixText(summary, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    val readAt = status.readAtMs
+                    if (readAt > 0L) {
+                        val note = buildList {
+                            add("更新于 ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date(readAt))}")
+                            if (!status.error.isNullOrBlank()) add(status.error)
+                        }.joinToString(" · ")
+                        MiuixText(note, style = MiuixTheme.textStyles.footnote2, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
             Spacer(Modifier.width(10.dp))
             Box(

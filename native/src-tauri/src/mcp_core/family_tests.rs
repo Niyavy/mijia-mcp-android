@@ -56,6 +56,9 @@ fn tool_surface_has_no_hidden_legacy_routes_or_transport_fields() {
             "tools_search",
             "get_status",
             "miot_list_devices",
+            "list_rooms",
+            "get_room_devices",
+            "miot_read_properties",
             "miot_ask_assistant",
             "get_assistant_task",
             "cancel_assistant_task"

@@ -86,7 +86,7 @@ internal fun DeviceListScreen(
                         when (row) {
                             is DeviceListRow.HomeHeader -> DeviceHomeHeader(row.homeName, row.count)
                             is DeviceListRow.RoomHeader -> DeviceRoomHeader(row.roomName, row.count)
-                            is DeviceListRow.Device -> DeviceItemCard(row.device)
+                            is DeviceListRow.Device -> DeviceItemCard(row.device, state.statuses[row.device.did])
                         }
                     }
                     if (snapshot.devices.isNotEmpty()) {

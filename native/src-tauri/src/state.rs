@@ -61,7 +61,7 @@ pub struct AppState {
     pub(crate) cloud_playbacks: Arc<crate::camera::cloud_media::PlaybackSessions>,
     inner: Arc<Mutex<Inner>>,
     inventory_time: Mutex<Option<(String, std::time::Instant)>>,
-    specs: Arc<SpecRepository>,
+    pub(crate) specs: Arc<SpecRepository>,
     pub(crate) property_intents: Arc<crate::mcp_core::intent::Intents>,
     light_settings_write: Arc<Mutex<()>>,
     light_favorites_write: Arc<Mutex<()>>,
