@@ -61,7 +61,7 @@ cd native/src-tauri
 cargo test --locked --no-default-features --features headless --lib
 ```
 
-启动图标、字符串资源都在仓库里（`app/res/drawable/app_icon.xml`），不需从旧 Release 提取。
+启动图标、字符串资源都在仓库里（`app/res/mipmap-*/app_icon.png`），不需从旧 Release 提取。
 
 构建产物：`app/build/outputs/apk/debug/app-debug.apk` 或 `app/build/outputs/apk/release/app-release.apk`。`app/build.sh` 是 `:app:assembleRelease` 的简易包装。
 
