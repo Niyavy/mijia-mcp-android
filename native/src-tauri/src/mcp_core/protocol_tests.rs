@@ -15,7 +15,7 @@ struct Calls {
 struct Server(Arc<Mutex<std::collections::HashMap<String,Value>>>,Arc<Mutex<std::collections::HashMap<String,journal::Record>>>,Arc<Calls>);
 impl ServerHandler for Server{
  fn get_info(&self)->ServerConfig{guide::server_config()}
- async fn list_resources(&self,_:Option<PaginatedRequestParams>,_:RequestContext<RoleServer>)->std::result::Result<ListResourcesResult,rmcp::ErrorData>{Ok(ListResourcesResult::with_all_items(guide::resources()))}
+ async fn list_resources(&self,_:Option<PaginatedRequestParams>,_:RequestContext<RoleServer>)->std::result::Result<ListResourcesResult,rmcp::ErrorData>{let mut resources=guide::resources();resources.push(Resource::new(crate::mcp_core::directory::CONTEXT_URI,"selected-home-context").with_mime_type("application/json"));resources.push(Resource::new("mijia://rooms/v1/selected-homes","selected-home-rooms").with_mime_type("application/json"));Ok(ListResourcesResult::with_all_items(resources))}
  async fn read_resource(&self,p:ReadResourceRequestParams,_:RequestContext<RoleServer>)->std::result::Result<ReadResourceResponse,rmcp::ErrorData>{Ok(guide::resource_result(&p.uri).unwrap().into())}
  async fn list_tools(&self,p:Option<PaginatedRequestParams>,_:RequestContext<RoleServer>)->std::result::Result<ListToolsResult,rmcp::ErrorData>{tools::require_first_page(p.as_ref().and_then(|p|p.cursor.as_deref()))?;Ok(ListToolsResult::with_all_items(tools::definitions()))}
  fn get_tool(&self,name:&str)->Option<Tool>{tools::definitions().into_iter().find(|t|t.name==name)}
