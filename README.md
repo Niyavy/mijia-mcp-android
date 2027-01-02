@@ -31,12 +31,6 @@
 
 正式版本通过仓库 Secrets 中固定的发布证书签名。若旧安装使用了不同的临时证书，首次切换需要卸载并重新扫码登录。
 
-## 开发约定
-
-- 本仓库的所有操作（读文件、提交、建分支、发 PR、查 CI、发 Release/tag）一律通过 GitHub MCP / GitHub API 完成，不要克隆或改动本地副本。
-- 不在本机构建 APK 或原生库；构建、测试、打包、签名、发布一律由 GitHub Actions（`.github/workflows/android.yml`）完成，本地只做只读检查。
-- 版本号只改 `gradle.properties`（`MIJIA_VERSION_NAME` / `MIJIA_VERSION_CODE`），并通过推送 `v<versionName>` 标签发布。
-
 ## 构建
 
 需要 JDK 17、Android SDK Platform 37、Build Tools 36、Gradle 9.4.1、Rust 与 NDK r27c。Miuix 0.9.4 AAR 要求 `minCompileSdk=37`。启动图标 `app/res/drawable/app_icon.xml` 已提交在仓库里，原生构建所需的 JSON/技能资源也已入库，构建过程无需联网抓取。
