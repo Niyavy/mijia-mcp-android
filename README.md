@@ -7,7 +7,7 @@
 | 项 | 值 |
 | --- | --- |
 | 包名 | `com.mijia.mcp` |
-| 版本 | 1.0.16（versionCode 16） |
+| 版本 | 1.0.17（versionCode 17） |
 | ABI | arm64-v8a |
 | 最低系统 | Android 8.0（API 26） |
 | UI | Kotlin + Compose + Miuix 0.9.4，主题跟随系统深浅色 |
