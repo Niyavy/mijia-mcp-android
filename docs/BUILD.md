@@ -67,7 +67,7 @@ cargo test --locked --no-default-features --features headless --lib
 
 ## 3. GitHub Actions
 
-`.github/workflows/android.yml` 有两个 job：
+`.github/workflows/android.yml` 有两种 job：
 
 - `native-tests`：安装 `native/rust-toolchain.toml` 指定的 Rust 工具链，运行 `cargo test --locked --no-default-features --features headless --lib`。
 - `build`（推送到 `master` 时）：
