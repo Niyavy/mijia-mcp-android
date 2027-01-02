@@ -9,7 +9,7 @@
 - 抽出统一 MCP 客户端，补齐 `notifications/initialized`、协议版本头、会话标识和结构化错误处理；自检不再把 JSON-RPC 错误显示为成功。
 - Android 界面和 Rust headless 源码直接提交到仓库，移除 `ui-patches`、`patches` 构建步骤、旧版 `MainActivity`、历史 APK 和一次性工作流。普通提交构建调试包，标签发布使用固定签名证书。
 - 发布链路只保留标签一条路：删除监听 `release-trigger` 的发布工作流（它会把 master 的调试包 `--clobber` 上传成 Release）；缺发布证书时 `assembleRelease` 直接失败，资产名禁止含 `debug`；启动图标改为仓库内矢量图，不再从旧 APK 提取。
-- 恢复 `app/tests` 下被误删的 JVM 单测（`ServiceConfigTest`、`DeviceListRowsTest`），并新增“单测必须真实执行”的断言；CI 新增 `native-tests` job 运行 `cargo test --no-default-features --features headless --lib`。
+- 恢复 `app/tests` 下被误删的 JVM 单测（`ServiceConfigTest`、`DeviceListRowsTest`），并新增“单测必须真实执行”断言；CI 新增 `native-tests` job 运行 `cargo test --no-default-features --features headless --lib`。
 - 明文流量收紧：移除全局 `usesCleartextTraffic`，改用 `network_security_config`，只对回环地址放行明文。局域网模式下 MCP 端点不再关闭 Host/Origin 校验，改为只接受回环与私网地址并带监听端口（附 Rust 单测），免鉴权在局域网下不生效。
 - `Deployer.alive()` 改为按记录的 PID 与 `/proc/<pid>/cmdline` 确认，不再因控制端口被其他应用占用而误判为已在运行；`ci/build-native.sh` 不再联网拉取上游资源，改为校验仓库内已提交的文件。
 
