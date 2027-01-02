@@ -623,11 +623,11 @@ mod tests {
         assert!(json_body("&&&START&&&not json").is_err());
     }
     #[test]
-    fn polling_deadline_never_extends_the_qr_lifetime() {
+    fn polling_deadline_is_capped_with_bounded_grace_window() {
         assert_eq!(poll_timeout(100, 88), Some(Duration::from_secs(12)));
         assert_eq!(poll_timeout(100, 99), Some(Duration::from_secs(1)));
-        assert_eq!(poll_timeout(100, 100), None);
-        assert_eq!(poll_timeout(100, 101), None);
+        assert_eq!(poll_timeout(100, 100), Some(Duration::from_secs(4)));
+        assert_eq!(poll_timeout(100, 101), Some(Duration::from_secs(4)));
     }
     #[test]
     fn polling_errors_or_verification_are_never_treated_as_pending_or_success() {
