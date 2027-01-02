@@ -74,6 +74,7 @@ internal data class MiuixUiState(
     val noAuth: Boolean = false,
     val allowLan: Boolean = false,
     val autoStart: Boolean = true,
+    val autoCheckUpdates: Boolean = true,
     val hideRecents: Boolean = false,
     val tools: Map<String, Boolean> = emptyMap(),
     val advancedExpanded: Boolean = false,
@@ -151,6 +152,7 @@ class MiuixActivity : ComponentActivity() {
                         onNoAuthChange = { value -> patch { copy(noAuth = value, allowLan = if (value) false else allowLan) } },
                         onAllowLanChange = { value -> patch { copy(allowLan = value, noAuth = if (value) false else noAuth) } },
                         onAutoStartChange = { value -> patch { copy(autoStart = value) } },
+                        onAutoCheckUpdatesChange = { value -> Prefs.setAutoCheckUpdates(host, value); patch { copy(autoCheckUpdates = value) } },
                         onSaveSettings = { saveSettings() },
                         onRandomBearer = { patch { copy(bearerInput = Prefs.newBearer()) } },
                         onToolChange = { id, enabled -> Prefs.setToolEnabled(host, id, enabled); updateToolStates(); toast("已${if (enabled) "启用" else "停用"} $id，重启服务后生效") },
@@ -172,6 +174,7 @@ class MiuixActivity : ComponentActivity() {
         configureSystemBars()
         applyRecentsVisibility()
         MijiaService.ensureStarted(this)
+        if (Prefs.autoCheckUpdates(this)) main.post { checkUpdate() }
     }
 
     override fun onResume() {
@@ -210,6 +213,7 @@ class MiuixActivity : ComponentActivity() {
         screen.value = screen.value.copy(
             port = Prefs.port(this).toString(), bindHost = Prefs.mcpBindHost(this), bearerInput = Prefs.bearer(this),
             noAuth = Prefs.noAuth(this), allowLan = Prefs.allowLan(this) && !Prefs.noAuth(this), autoStart = Prefs.autoStart(this),
+            autoCheckUpdates = Prefs.autoCheckUpdates(this),
             mcpUrl = mcpUrl(), bearer = if (Prefs.noAuth(this)) "免鉴权（无需 Bearer）" else Prefs.bearer(this),
             tools = MIJIA_TOOLS.associate { it.id to Prefs.toolEnabled(this, it.id) },
             hideRecents = Prefs.hideRecents(this),
