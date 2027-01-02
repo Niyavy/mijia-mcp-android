@@ -7,7 +7,7 @@
 | 项 | 值 |
 | --- | --- |
 | 包名 | `com.mijia.mcp` |
-| 版本 | 1.0.17（versionCode 17） |
+| 版本 | 1.0.18（versionCode 18） |
 | ABI | arm64-v8a |
 | 最低系统 | Android 8.0（API 26） |
 | UI | Kotlin + Compose + Miuix 0.9.4，主题跟随系统深浅色 |
@@ -17,7 +17,7 @@
 
 - 米家扫码登录、云端助手授权和 MCP 服务。
 - 九个工具：云端助手、任务查询/取消、设备清单、房间目录、连接状态、工具检索、技能说明。
-- 高级设置：端口、监听地址、Bearer、免鉴权、局域网、自启动、逐项 MCP 工具开关。
+- 高级设置：端口、监听地址、Bearer、免鉴权、局域网、自启动、启动时自动检查更新开关、逐项 MCP 工具开关。
 - 无障碍保活、前台服务、root 免冻结设置和运行诊断。
 - Miuix 卡片、按钮、输入框、开关、复选框和对话框，自动随系统切换浅色/深色。
 
@@ -33,7 +33,7 @@
 
 ## 构建
 
-需要 JDK 17、Android SDK Platform 37、Build Tools 36、Gradle 9.4.1、Rust 与 NDK r27c。Miuix 0.9.4 AAR 要求 `minCompileSdk=37`。启动图标 `app/res/drawable/app_icon.xml` 已提交在仓库里，原生构建所需的 JSON/技能资源也已入库，构建过程无需联网抓取。
+需要 JDK 17、Android SDK Platform 37、Build Tools 36、Gradle 9.4.1、Rust 与 NDK r27c。Miuix 0.9.4 AAR 要求 `minCompileSdk=37`。启动图标 `app/res/mipmap-*/app_icon.png`（绿色 MCP 图标）已提交在仓库里，原生构建所需的 JSON/技能资源也已入库，构建过程无需联网抓取。
 
 ```bash
 mkdir -p app/lib/arm64-v8a
