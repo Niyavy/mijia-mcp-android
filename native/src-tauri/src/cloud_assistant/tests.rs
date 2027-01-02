@@ -781,7 +781,7 @@ async fn remote_echo_of_secrets_is_redacted_before_results_and_progress() {
 #[test]
 fn tool_contract_is_fixed_small_and_excludes_any_transport_credentials() {
     let definitions = crate::mcp_core::tools::definitions();
-    assert_eq!(definitions.len(), 7);
+    assert_eq!(definitions.len(), 10);
     let bytes = serde_json::to_vec(&json!({"tools":definitions}))
         .unwrap()
         .len();
