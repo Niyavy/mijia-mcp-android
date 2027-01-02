@@ -97,4 +97,6 @@ unzip -l app/build/outputs/apk/release/app-release.apk | grep -E 'classes.dex|li
 - `MIJIA_RELEASE_KEY_ALIAS`
 - `MIJIA_RELEASE_KEY_PASSWORD`
 
+当前状态：以上 4 个 Secret 已配置在仓库设置里（值只能在 GitHub 设置页覆盖，无法读回）。对应的固定发布证书为 `CN=Mijia MCP Release, O=Niyavy, C=CN`，SHA-256 指纹 `b6293455997008e640a2965c63048595e01dc8e4280dd45358f9f46ff83dd289`；密钥库与密码的本地备份不在仓库中，改动它们前请先确认备份仍在。
+
 工作流不再每次生成临时证书，也不会覆盖已发布版本的 APK。若无法取得旧 APK 对应的证书，首次切换到固定发布证书时必须卸载旧版后重新安装并扫码登录。
