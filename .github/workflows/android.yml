@@ -121,7 +121,10 @@ jobs:
       - name: Verify checked-in resources
         run: |
           set -euo pipefail
-          test -s app/res/drawable/app_icon.xml
+          test -s app/res/mipmap-mdpi/app_icon.png
+          test -s app/res/mipmap-hdpi/app_icon.png
+          test -s app/res/mipmap-xhdpi/app_icon.png
+          test -s app/res/mipmap-xxhdpi/app_icon.png
           test -s app/res/xml/network_security_config.xml
 
       - name: Read app version
