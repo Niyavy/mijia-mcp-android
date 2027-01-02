@@ -182,7 +182,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: mijia-mcp-${{ github.ref_name }}
+          name: mijia-mcp-${{ github.event.pull_request.number || github.ref_name }}
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 30
