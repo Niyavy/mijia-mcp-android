@@ -1,5 +1,11 @@
 # 更新日志
 
+## 1.0.18（versionCode 18）
+
+- 启动 App 时自动检查 GitHub 最新 Release（默认开启）；高级设置新增「启动时自动检查更新」开关，关闭后不再自动请求，但仍可手动检查更新。
+- 启动图标改为指定绿色 MCP 图标，按 mipmap 密度提供 PNG：`app/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi}/app_icon.png`，Manifest 统一引用 `@mipmap/app_icon`。
+- 修复图标资源提交与校验问题，确保 GitHub Actions 使用有效 PNG 构建 APK。
+
 ## 1.0.17（versionCode 17）
 
 - 取代误发布的 1.0.16（当时 Release 里的资产是调试包）；下列 1.0.16 条目全部已包含在本版，1.0.16 不再作为正式包提供。
