@@ -13,7 +13,7 @@ use super::*;
 }
 #[test]fn resource_pages_and_schema_stay_bounded_and_versioned(){
  assert!(instructions().len()<2048);assert_eq!(tools::definitions().len(),10);
- assert!(resources().iter().any(|r|r.uri=="mijia://rooms/v1/selected-homes"));
+ assert!(resources().iter().any(|r|r.uri==assistant_skill_uri()));assert!(resources().iter().any(|r|r.uri=="mijia://assistant/v1/recovery"));
  assert!(serde_json::to_vec(&tools::definitions()).unwrap().len()<16384);
  assert!(tools::definitions().iter().any(|t|t.name=="list_rooms"));
  assert!(tools::definitions().iter().any(|t|t.name=="get_room_devices"));
