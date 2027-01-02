@@ -89,6 +89,14 @@ public final class Prefs {
                 .apply();
     }
 
+    public static boolean autoCheckUpdates(Context c) {
+        return sp(c).getBoolean("auto_check_updates", true);
+    }
+
+    public static void setAutoCheckUpdates(Context c, boolean v) {
+        sp(c).edit().putBoolean("auto_check_updates", v).apply();
+    }
+
     public static boolean autoStart(Context c) {
         return sp(c).getBoolean("autostart", true);
     }
