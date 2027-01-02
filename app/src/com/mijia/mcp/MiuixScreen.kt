@@ -58,6 +58,7 @@ internal fun MiuixMainScreen(
     onNoAuthChange: (Boolean) -> Unit,
     onAllowLanChange: (Boolean) -> Unit,
     onAutoStartChange: (Boolean) -> Unit,
+    onAutoCheckUpdatesChange: (Boolean) -> Unit,
     onSaveSettings: () -> Unit,
     onRandomBearer: () -> Unit,
     onToolChange: (String, Boolean) -> Unit,
@@ -163,6 +164,7 @@ internal fun MiuixMainScreen(
                     SettingToggle("免鉴权模式（仅本机，开启后关闭局域网）", state.noAuth, onNoAuthChange)
                     SettingToggle("允许局域网访问（必须使用 Bearer）", state.allowLan, onAllowLanChange)
                     SettingToggle("开机自动启动服务", state.autoStart, onAutoStartChange)
+                    SettingToggle("启动时自动检查更新", state.autoCheckUpdates, onAutoCheckUpdatesChange)
                     Spacer(Modifier.height(10.dp))
                     ButtonPair("保存并重启", onSaveSettings, "随机密钥", onRandomBearer)
 
